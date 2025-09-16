@@ -6,10 +6,10 @@ bytes 0x1-0x6: 007F15 010200
 
 
 - 0x7: default channel, 0x01-0x10 (1-16)
-- 0xb: default trigger, 0x01-0x78 (1-120) (official. possibly highest is 0x7f?, check increments)
+- 0xb: default trigger, 0x01-0x78 (1-120) (from ui. possibly highest is 0x7f?, check increments)
 
 
-inputs, cv outputs and gates outputs are configured by ID'd multi-byte messages
+inputs, cv outputs and gates outputs are configured by ID'd frames
 
 IDs
 
@@ -77,7 +77,7 @@ max note: 0x04
 
 min velocity: 0x05
 
-- 0b050001: input 1 min velocity any
+- 0b050001: input 1 min velocity any (1)
 - 0b050002: input 1 min velocity 2
 - 0b05007f: input 1 min velocity 127
 
@@ -101,7 +101,7 @@ mode: 0x08
 
 ### cv outputs
 
-when a cv output is enabled, additional blocks are inserted into stream
+when a cv output is enabled, additional frames are inserted into stream
 
 - 15010000: cv1 disabled
 - 15010b01: cv1 input note #1
@@ -118,7 +118,7 @@ when a cv output is enabled, additional blocks are inserted into stream
 
 ui default settings: note first note pitch, transpose none, scheme v/oct
 
-additional blocks: 0x15100000 0x150e0040
+additional frames: 0x15100000 0x150e0040
 
 when set to `most recent note velocity` note input mode, only range shows in UI
 
@@ -161,7 +161,7 @@ scheme: 0x10
 
 ui default settings: channel default, cc# mod wheel, range 5v
 
-additional blocks: 0x15020200 0x150f0005
+additional frames: 0x15020200 0x150f0005
 
 channel: 0x02
 
@@ -198,7 +198,7 @@ assuming this is for all voltage settings out cv outputs
 
 ui default settings: channel default, range 5v
 
-additional blocks: 0x15020200 0x150f0005
+additional frames: 0x15020200 0x150f0005
 
 - 15020200: default channel
 - 15020001: channel 1
@@ -214,7 +214,7 @@ assuming same format as midi cc range
 
 ui default settings: channel default, range 5v
 
-additional blocks: 0x15020200 0x150f0005
+additional frames: 0x15020200 0x150f0005
 
 assuming channel and range are same
 
@@ -222,7 +222,7 @@ assuming channel and range are same
 
 ui default settings: range 5v
 
-additional blocks: n/a
+additional frames: n/a
 
 assuming range is same as above
 
@@ -230,7 +230,7 @@ assuming range is same as above
 
 ui default settings: range 5v
 
-additional blocks: n/a
+additional frames: n/a
 
 the UI did not produce modified patches for a change in range.
 
@@ -238,14 +238,27 @@ assuming range is same as above
 
 ### gate outputs
 
+gate mode: 0x01
+
 - 1f010000: gate1 disabled
 - 1f010b00: gate1 note input #1 all notes off
 - 1f010b01: gate1 note input #1 first note on
 - 1f010b02: gate1 note input #1 second note on
 - 1f010b04: gate1 note input #1 fourth note on
 - 1f010b05: gate1 note input #1 any note on
+- 1f010100: gate1 midi note. additional frames: 1f020200, 1f04007f, 1f050001, 1f0c0200
+- 1f010201: gate1 cc above. additional frames: 1f020200 1f0d0040, 1f0c0200
+- 1f010301: gate1 cc above. additional frames: 1f020300 1f0d0040, 1f0c0200
+- 1f011406: gate1 clock tick. additional frames: 1f0b0000 1f0c0200
+- 1f011506: gate1 clock tick+run. additional frames: 1f0b0000 1f0c0200
+- 1f011600: gate1 transport run. additional frames: 1f0c0200
+- 1f011700: gate1 transport restart. additional frames: 1f0c0200
+- 1f011900: gate1 transport stop. additional frames: 1f0c0200
+- 1f011A00: gate1 transport start/stop. additional frames: 1f0c0200
 
 #### trigger modes
+
+trigger mode: 0x0c
 
 - 1f0c0000: gate1 trig mode gate
 - 1f0c0200: gate1 trig mode trigger (default trigger time)
@@ -253,3 +266,51 @@ assuming range is same as above
 - 1f0c0101: gate1 trig mode 1ms
 - 1f0c0132: gate1 trig mode 50ms
 - 1f0c0178: gate1 trig mode 120ms
+
+#### midi note
+
+- 1f010100: min note 0
+- 1f01010c: min note 12
+
+assume min note follows same as input, but with id 0x0101
+
+- 1f04000c: max note 12
+- 1f04007f: max note 127
+
+assume max note follows same as input
+
+- 1f050001: min velocity any (1)
+- 1f05000b: min velocity 11
+
+assume velocity follows same as input
+
+#### cc above/below
+
+- 1f010201: cc#1 (Mod Wheel)
+- 1f01020a: cc#10
+
+cc# part of enable frame
+
+switch: 0x0d
+
+- 1f0d0025: switch 37
+- 1f0d0040: switch 64
+
+
+#### clock tick
+
+1/xT rates set tick offset to 1, if offset is at none
+
+- 1f011401: rate 24ppqn
+- 1f011406: rate 1/16
+- 1f011408 1f0b0001: rate 1/8T
+- 1f011409: rate 1/16D
+- 1f01140c: rate 1/8
+- 1f011460: rate 1
+
+even with 1/xT clocks, tick offset takes precedence
+
+- 1f0b0000: tick offset none
+- 1f0b0001: tick offset +1
+- 1f0b0024: tick offset +36
+
