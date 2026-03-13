@@ -1,182 +1,242 @@
 # findings
 
-0x0: F0 (midi sysex start)
+byte 0x0: `F0` (midi sysex start)
 
-bytes 0x1-0x6: 007F15 010200
+bytes 0x1-0x3: `007F15` (possibly version or target device header?)
 
-
-- 0x7: default channel, 0x01-0x10 (1-16)
-- 0xb: default trigger, 0x01-0x78 (1-120) (from ui. possibly highest is 0x7f?, check increments)
-
+last byte: `F7` (midi sysex end)
 
 inputs, cv outputs and gates outputs are configured by ID'd frames
 
-IDs
+## message structure
 
-| Input | ID  |
-| ----- | --- |
-| 1     | 0B  |
-| 2     | 0C  |
-| 3     | 0D  |
-| 4     | 0E  |
+each message in the data are is an 4-byte chunk consisting of
 
-| CV Out | ID  |
-| ------ | --- |
-| A      | 15  |
-| B      | 16  |
-| C      | 17  |
-| D      | 18  |
+- the object ID (global settings, input notes,  output CVs and gates)
+- the parameter to configure
+- the parameter values
+
+### object and parameters IDs
+
+the object IDs are as follows:
+
+| ID   | object      |
+| ---- | ----------- |
+| `01` | defaults    |
+| `0b` | input 1     |
+| `0c` | input 2     |
+| `0d` | input 3     |
+| `0e` | input 4     |
+| `15` | CV out A    |
+| `16` | CV out B    |
+| `17` | CV out C    |
+| `18` | CV out D    |
+| `1f` | gate out 1  |
+| `20` | gate out 2  |
+| `21` | gate out 3  |
+| `22` | gate out 4  |
+| `23` | gate out 5  |
+| `24` | gate out 6  |
+| `25` | gate out 7  |
+| `26` | gate out 8  |
+| `27` | gate out 9  |
+| `28` | gate out 10 |
+| `29` | gate out 11 |
+| `2a` | gate out 12 |
+
+the parameter IDs are as follows:
+
+| ID   | parameter          |
+| ---- | ------------------ |
+| `01` | input/cv/gate mode |
+| `02` | channel            |
+| `03` | minimum note       |
+| `04` | maximum note       |
+| `05` | minimum velocity   |
+| `07` | pitch bend         |
+| `08` | note mode          |
+| `0b` | tick offset        |
+| `0c` | trigger mode       |
+| `0d` | switch point       |
+| `0e` | transpose          |
+| `0f` | output range       |
+| `10` | voltage scheme     |
 
 
-| Gate Out | ID  |
-| -------- | --- |
-| 1        | 1F  |
-| 2        | 20  |
-| 3        | 21  |
-| 4        | 22  |
-| 5        | 23  |
-| 6        | 24  |
-| 7        | 25  |
-| 8        | 26  |
-| 9        | 27  |
-| 10       | 28  |
-| 11       | 29  |
-| 12       | 2A  |
+## message examples
 
-input parameter IDs
+all messages will be formatted as `ID|param|data`.
 
+- `ID`: the first byte is the ID of the input/cv/gate
+- `param`: the second byte is the parameter being configured
+- `data`: the last two bytes are the parameter data
 
+the actual data does not include this separation. i have inserted the pipes to
+help visually chunk the information
 
+### global settings
+
+default channel: 0x02
+
+values: 0x01-0x10 (1-16)
+
+- `01|02|0001`: default channel #1
+- `01|02|0003`: default channel #3
+
+default trigger: 0x0c
+
+values: 0x01-0x78 (1-120) (from ui. possibly highest is 0x7f?, check increments)
+
+- `01|0c|010f`: default trigger 15ms
+- `01|0c|0137`: default trigger 55ms
 
 ### inputs
 
 enabled: 0x01
 
-- 0b010000: input 1 disabled
-- 0b010100: input 1 enabled
+- `0b|01|0000`: input 1 disabled
+- `0b|01|0100`: input 1 enabled
 
 channel: 0x02
 
-- 0b020200: input 1 default channel
-- 0b020100: input 1 omni channel
-- 0b020001: input 1 channel 1
-- 0b020004: input 1 channel 4
-- 0b020010: input 1 channel 16
+| data   | meaning            |
+| ------ | ------------------ |
+| `0200` | default channel    |
+| `0100` | omni (all) channel |
+| `00xx` | channel #`xx`      |
+
+channel between 0x01~0x10 (1-16)
+
+- `0b|02|0200`: input 1 default channel
+- `0b|02|0100`: input 1 omni channel
+- `0b|02|0001`: input 1 channel 1
+- `0b|02|0004`: input 1 channel 4
+- `0b|02|0010`: input 1 channel 16
 
 min note: 0x03
 
-- 0b030000: input 1 min note 0
-- 0b030005: input 1 min note 5 (F-1)
-- 0b03007f: input 1 min note 127 (G9)
+data: `00xx` - note #`xx` (0x00-0x7f, 0-127)
+
+- `0b|03|0000`: input 1 min note 0 (C-1)
+- `0b|03|0005`: input 1 min note 5 (F-1)
+- `0b|03|007f`: input 1 min note 127 (G9)
 
 max note: 0x04
 
-- 0b04007f: input 1 max note 127 (G9)
-- 0b040001: input 1 max note 1 (C#-1)
-- 0b040005: input 1 max note 5 (C#-1)
+data: `00xx` - note #`xx` (0x01-0x7f, 1-127)
+
+- `0b|04|007f`: input 1 max note 127 (G9)
+- `0b|04|0001`: input 1 max note 1 (C#-1)
+- `0b|04|0005`: input 1 max note 5 (F-1)
 
 min velocity: 0x05
 
-- 0b050001: input 1 min velocity any (1)
-- 0b050002: input 1 min velocity 2
-- 0b05007f: input 1 min velocity 127
+data: `00xx` - min velocity `xx`
+
+- `0b|05|0001`: input 1 min velocity any (1)
+- `0b|05|0002`: input 1 min velocity 2
+- `0b|05|007f`: input 1 min velocity 127
 
 pitch bend: 0x07
 
-- 0b070003: input 1 pitch bend +/- 3
-- 0b070000: input 1 pitch bend +/- 0
-- 0b070018: input 1 pitch bend +/- 24
+data: `00xx` - pitch bend range
+
+- `0b|07|0003`: input 1 pitch bend +/- 3
+- `0b|07|0000`: input 1 pitch bend +/- 0
+- `0b|07|0018`: input 1 pitch bend +/- 24
 
 mode: 0x08
 
-- 0b080000: input 1 mode last note priority
-- 0b080001: input 1 mode lowest note priority
-- 0b080003: input 1 mode highest note priority
-- 0b080006: input 1 mode 2 note cycle
-- 0b080007: input 1 mode 3 note cycle
-- 0b080008: input 1 mode 4 note cycle
-- 0b080009: input 1 mode 2 note chord
-- 0b08000A: input 1 mode 3 note chord
-- 0b08000B: input 1 mode 4 note chord
+data: `000x` - note mode selection as below
+
+- `0b|08|0000`: input 1 mode last note priority
+- `0b|08|0001`: input 1 mode lowest note priority
+- `0b|08|0003`: input 1 mode highest note priority
+- `0b|08|0006`: input 1 mode 2 note cycle
+- `0b|08|0007`: input 1 mode 3 note cycle
+- `0b|08|0008`: input 1 mode 4 note cycle
+- `0b|08|0009`: input 1 mode 2 note chord
+- `0b|08|000a`: input 1 mode 3 note chord
+- `0b|08|000b`: input 1 mode 4 note chord
 
 ### cv outputs
 
 when a cv output is enabled, additional frames are inserted into stream
 
-- 15010000: cv1 disabled
-- 15010b01: cv1 input note #1
-- 15010c01: cv1 input note #2
-- 15010d01: cv1 input note #3
-- 15010e01: cv1 input note #4
-- 15010201: cv1 midi cc
-- 15010400: cv1 pitch bend
-- 15010500: cv1 channel aftertouch
-- 15011400: cv1 bpm to cv
-- 15017f00: cv1 fixed voltage
+- `15|01|0000`: cv1 disabled
+- `15|01|0b01`: cv1 input note #1
+- `15|01|0c01`: cv1 input note #2
+- `15|01|0d01`: cv1 input note #3
+- `15|01|0e01`: cv1 input note #4
+- `15|01|0201`: cv1 midi cc
+- `15|01|0400`: cv1 pitch bend
+- `15|01|0500`: cv1 channel aftertouch
+- `15|01|1400`: cv1 bpm to cv
+- `15|01|7f00`: cv1 fixed voltage
 
 #### note mode
 
 ui default settings: note first note pitch, transpose none, scheme v/oct
 
-additional frames: 0x15100000 0x150e0040
+additional frames: `15|10|0000` `15|0e|0040`
 
 when set to `most recent note velocity` note input mode, only range shows in UI
 
-- 15010b01: cv1 input note #1 first note pitch
-- 15010b02: cv1 input note #1 second note pitch
-- 15010b03: cv1 input note #1 third note pitch
-- 15010b04: cv1 input note #1 fourth note pitch
-- 15010b14: cv1 input note #1 most recent velocity
+- `15|01|0b01`: cv1 input note #1 first note pitch
+- `15|01|0b02`: cv1 input note #1 second note pitch
+- `15|01|0b03`: cv1 input note #1 third note pitch
+- `15|01|0b04`: cv1 input note #1 fourth note pitch
+- `15|01|0b14`: cv1 input note #1 most recent velocity
 
 ##### note pitch
 
 transpose: 0x0e
 
-- 150e001c: transpose -3oct (-36 / 0x24)
-- 150e0028: transpose -2oct
-- 150e0034: transpose -1oct
-- 150e0035: transpose -11
-- 150e003c: transpose -4
-- 150e0040: transpose none
-- 150e0047: transpose +7
-- 150e004b: transpose +11
-- 150e004c: transpose +1oct
-- 150e0058: transpose +2oct
-- 150e0064: transpose +3oct (+36 / 0x24)
+- `15|0e|001c`: transpose -3oct (-36 / 0x24)
+- `15|0e|0028`: transpose -2oct
+- `15|0e|0034`: transpose -1oct
+- `15|0e|0035`: transpose -11
+- `15|0e|003c`: transpose -4
+- `15|0e|0040`: transpose none
+- `15|0e|0047`: transpose +7
+- `15|0e|004b`: transpose +11
+- `15|0e|004c`: transpose +1oct
+- `15|0e|0058`: transpose +2oct
+- `15|0e|0064`: transpose +3oct (+36 / 0x24)
 
-scheme: 0x10
+voltage scheme: 0x10
 
-- 15100000: scheme V/Oct
-- 15100001: scheme Hz/V
-- 15100002: scheme 1.2V/Oct
+- `15|10|0000`: scheme V/Oct
+- `15|10|0001`: scheme Hz/V
+- `15|10|0002`: scheme 1.2V/Oct
 
 ##### recent note velocity
 
-- 150f0001: cv1 range 1v
-- 150f0005: cv1 range 5v
-- 150f0008: cv1 range 8v
+- `15|0f|0001`: cv1 range 1v
+- `15|0f|0005`: cv1 range 5v
+- `15|0f|0008`: cv1 range 8v
 
 
 #### midi cc mode
 
 ui default settings: channel default, cc# mod wheel, range 5v
 
-additional frames: 0x15020200 0x150f0005
+additional frames: `15|02|0200` `15|0f|0005`
 
 channel: 0x02
 
-- 15020200: default channel
-- 15020100: omni channel
-- 15020001: channel 1
+- `15|02|0200`: default channel
+- `15|02|0100`: omni channel
+- `15|02|0001`: channel 1
 
 assuming same format as input channels
 
 cc#: 0x01
 
-- 15010201: Mod Wheel (cc#1)
-- 15010202: cc#2
-- 15010205: cc#5
-- 1501027f: cc#127
+- `15|01|0201`: Mod Wheel (cc#1)
+- `15|01|0202`: cc#2
+- `15|01|0205`: cc#5
+- `15|01|027f`: cc#127
 
 there are some blocked out entries
 
@@ -185,11 +245,11 @@ there are some blocked out entries
 - cc#98: "NRPN LSB"
 - cc#99: "NRPN MSB"
 
-range: 0x0f
+output range: 0x0f
 
-- 150f0001: 1v
-- 150f0005: 5v
-- 150f0008: 8v
+- `15|0f|0001`: 1v
+- `15|0f|0005`: 5v
+- `15|0f|0008`: 8v
 
 assuming this is for all voltage settings out cv outputs
 
@@ -198,15 +258,15 @@ assuming this is for all voltage settings out cv outputs
 
 ui default settings: channel default, range 5v
 
-additional frames: 0x15020200 0x150f0005
+additional frames: `15|02|0200` `15|0f|0005`
 
-- 15020200: default channel
-- 15020001: channel 1
+- `15|02|0200`: default channel
+- `15|02|0001`: channel 1
 
 assuming same format as input channels
 
-- 150f0001: 1v
-- 150f0005: 5v
+- `15|0f|0001`: 1v
+- `15|0f|0005`: 5v
 
 assuming same format as midi cc range
 
@@ -214,7 +274,7 @@ assuming same format as midi cc range
 
 ui default settings: channel default, range 5v
 
-additional frames: 0x15020200 0x150f0005
+additional frames: `15|02|0200` `15|0f|0005`
 
 assuming channel and range are same
 
@@ -240,77 +300,89 @@ assuming range is same as above
 
 gate mode: 0x01
 
-- 1f010000: gate1 disabled
-- 1f010b00: gate1 note input #1 all notes off
-- 1f010b01: gate1 note input #1 first note on
-- 1f010b02: gate1 note input #1 second note on
-- 1f010b04: gate1 note input #1 fourth note on
-- 1f010b05: gate1 note input #1 any note on
-- 1f010100: gate1 midi note. additional frames: 1f020200, 1f04007f, 1f050001, 1f0c0200
-- 1f010201: gate1 cc above. additional frames: 1f020200 1f0d0040, 1f0c0200
-- 1f010301: gate1 cc above. additional frames: 1f020300 1f0d0040, 1f0c0200
-- 1f011406: gate1 clock tick. additional frames: 1f0b0000 1f0c0200
-- 1f011506: gate1 clock tick+run. additional frames: 1f0b0000 1f0c0200
-- 1f011600: gate1 transport run. additional frames: 1f0c0200
-- 1f011700: gate1 transport restart. additional frames: 1f0c0200
-- 1f011900: gate1 transport stop. additional frames: 1f0c0200
-- 1f011A00: gate1 transport start/stop. additional frames: 1f0c0200
+- `1f|01|0000`: gate1 disabled
+- `1f|01|0b00`: gate1 note input #1 all notes off
+- `1f|01|0b01`: gate1 note input #1 first note on
+- `1f|01|0b02`: gate1 note input #1 second note on
+- `1f|01|0b04`: gate1 note input #1 fourth note on
+- `1f|01|0b05`: gate1 note input #1 any note on
+- `1f|01|0100`: gate1 midi note. additional frames: `1f|02|0200`, `1f|04|007f`, `1f|05|0001`, `1f|0c|0200`
+- `1f|01|0201`: gate1 cc above. additional frames: `1f|02|0200`, `1f|0d|0040`, `1f|0c|0200`
+- `1f|01|0301`: gate1 cc above. additional frames: `1f|02|0300`, `1f|0d|0040`, `1f|0c|0200`
+- `1f|01|1406`: gate1 clock tick. additional frames: `1f|0b|0000`, `1f|0c|0200`
+- `1f|01|1506`: gate1 clock tick+run. additional frames: `1f|0b|0000`, `1f|0c|0200`
+- `1f|01|1600`: gate1 transport run. additional frames: `1f|0c|0200`
+- `1f|01|1700`: gate1 transport restart. additional frames: `1f|0c|0200`
+- `1f|01|1900`: gate1 transport stop. additional frames: `1f|0c|0200`
+- `1f|01|1a00`: gate1 transport start/stop. additional frames: `1f|0c|0200`
 
 #### trigger modes
 
 trigger mode: 0x0c
 
-- 1f0c0000: gate1 trig mode gate
-- 1f0c0200: gate1 trig mode trigger (default trigger time)
-- 1f0c0300: gate1 trig mode retrig
-- 1f0c0101: gate1 trig mode 1ms
-- 1f0c0132: gate1 trig mode 50ms
-- 1f0c0178: gate1 trig mode 120ms
+- `1f|0c|0000`: gate1 trig mode gate
+- `1f|0c|0200`: gate1 trig mode trigger (default trigger time)
+- `1f|0c|0300`: gate1 trig mode retrig (default trigger time?)
+- `1f|0c|0101`: gate1 trig mode 1ms
+- `1f|0c|0132`: gate1 trig mode 50ms
+- `1f|0c|0178`: gate1 trig mode 120ms
+
+data parts:
+
+- 00: gate (on while note held)
+- 02: trigger with
 
 #### midi note
 
-- 1f010100: min note 0
-- 1f01010c: min note 12
+- `1f|01|0100`: min note 0
+- `1f|01|010c`: min note 12
 
 assume min note follows same as input, but with id 0x0101
 
-- 1f04000c: max note 12
-- 1f04007f: max note 127
+- `1f|04|000c`: max note 12
+- `1f|04|007f`: max note 127
 
 assume max note follows same as input
 
-- 1f050001: min velocity any (1)
-- 1f05000b: min velocity 11
+- `1f|05|0001`: min velocity any (1)
+- `1f|05|000b`: min velocity 11
 
 assume velocity follows same as input
 
 #### cc above/below
 
-- 1f010201: cc#1 (Mod Wheel)
-- 1f01020a: cc#10
+- `1f|01|0201`: cc#1 (Mod Wheel)
+- `1f|01|020a`: cc#10
 
 cc# part of enable frame
 
-switch: 0x0d
+switch point: 0x0d
 
-- 1f0d0025: switch 37
-- 1f0d0040: switch 64
+- `1f|0d|0025`: switch at value 37
+- `1f|0d|0040`: switch at value 64
 
 
 #### clock tick
 
+clock rate: 0x01
+data: `14xx` - clock tick rate
+
 1/xT rates set tick offset to 1, if offset is at none
 
-- 1f011401: rate 24ppqn
-- 1f011406: rate 1/16
-- 1f011408 1f0b0001: rate 1/8T
-- 1f011409: rate 1/16D
-- 1f01140c: rate 1/8
-- 1f011460: rate 1
+- `1f|01|1401`: rate 24ppqn
+- `1f|01|1406`: rate 1/16
+- `1f|01|1408 1f|0b|0001`: rate 1/8T
+- `1f|01|1409`: rate 1/16D
+- `1f|01|140c`: rate 1/8
+- `1f|01|1460`: rate 1
+
+tick offset: 0x0b
+
+data: `00xx` - offset time (0x00-0x7f, 0-127)
 
 even with 1/xT clocks, tick offset takes precedence
 
-- 1f0b0000: tick offset none
-- 1f0b0001: tick offset +1
-- 1f0b0024: tick offset +36
+- `1f|0b|0000`: tick offset none
+- `1f|0b|0001`: tick offset +1
+- `1f|0b|0024`: tick offset +36
 

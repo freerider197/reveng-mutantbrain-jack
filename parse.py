@@ -4,32 +4,49 @@ import sys
 
 
 ID_BYTES: dict[int, str] = {
-    0x01: "Global Settings",
-    0x0b: "Input 1",
-    0x0c: "Input 2",
-    0x0d: "Input 3",
-    0x0e: "Input 4",
-    0x15: "CV Out 1",
-    0x16: "CV Out 2",
-    0x17: "CV Out 3",
-    0x18: "CV Out 4",
-    0x1F: "Gate Out 1",
-    0x20: "Gate Out 2",
-    0x21: "Gate Out 3",
-    0x22: "Gate Out 4",
-    0x23: "Gate Out 5",
-    0x24: "Gate Out 6",
-    0x25: "Gate Out 7",
-    0x26: "Gate Out 8",
-    0x27: "Gate Out 9",
-    0x28: "Gate Out 10",
-    0x29: "Gate Out 11",
-    0x2A: "Gate Out 12",
+    0x01: "global settings",
+    0x0b: "input 1",
+    0x0c: "input 2",
+    0x0d: "input 3",
+    0x0e: "input 4",
+    0x15: "CV out 1",
+    0x16: "CV out 2",
+    0x17: "CV out 3",
+    0x18: "CV out 4",
+    0x1F: "gate out 1",
+    0x20: "gate out 2",
+    0x21: "gate out 3",
+    0x22: "gate out 4",
+    0x23: "gate out 5",
+    0x24: "gate out 6",
+    0x25: "gate out 7",
+    0x26: "gate out 8",
+    0x27: "gate out 9",
+    0x28: "gate out 10",
+    0x29: "gate out 11",
+    0x2A: "gate out 12",
 }
 
 COMP_BYTES: dict[int, str] = {
     0x0200: "default channel",
     0x0c01: "default trigger length",
+}
+
+PARAM_BYTES: dict[int, str] = {
+    0x01: "input/cv/gate mode",
+    0x02: "channel",
+    0x03: "minimum note",
+    0x04: "maximum note",
+    0x05: "minimum velocity",
+    # 0x06: "maximum velocity", ??? maybe this is valid?
+    0x07: "pitch bend",
+    0x08: "note mode",
+    0x0b: "tick offset",
+    0x0c: "trigger mode",
+    0x0d: "switch point",
+    0x0e: "transpose",
+    0x0f: "output range",
+    0x10: "scheme",
 }
 
 
