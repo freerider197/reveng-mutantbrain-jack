@@ -46,7 +46,7 @@ PARAM_BYTES: dict[int, str] = {
     0x0d: "switch point",
     0x0e: "transpose",
     0x0f: "output range",
-    0x10: "scheme",
+    0x10: "voltage scheme",
 }
 
 

@@ -115,7 +115,7 @@ channel between 0x01~0x10 (1-16)
 
 min note: 0x03
 
-data: `00xx` - note #`xx` (0x00-0x7f, 0-127)
+data: `00xx` - note #`xx` (0x00-0x7f | 0-127)
 
 - `0b|03|0000`: input 1 min note 0 (C-1)
 - `0b|03|0005`: input 1 min note 5 (F-1)
@@ -123,7 +123,7 @@ data: `00xx` - note #`xx` (0x00-0x7f, 0-127)
 
 max note: 0x04
 
-data: `00xx` - note #`xx` (0x01-0x7f, 1-127)
+data: `00xx` - note #`xx` (0x01-0x7f | 1-127)
 
 - `0b|04|007f`: input 1 max note 127 (G9)
 - `0b|04|0001`: input 1 max note 1 (C#-1)
@@ -161,7 +161,21 @@ data: `000x` - note mode selection as below
 
 ### cv outputs
 
+cv mode: 0x01
+
 when a cv output is enabled, additional frames are inserted into stream
+
+data: `XX00` OR `XX01` - mode
+
+| value           | mode               |
+| --------------- | ------------------ |
+| `0000`          | cv disabled        |
+| `0b01` - `0e01` | cv note input #1-4 |
+| `0201`          | midi cc value      |
+| `0400`          | pitch bend value   |
+| `0500`          | aftertouch value   |
+| `1400`          | bpm to cv          |
+| `7f00`          | fixed voltage      |
 
 - `15|01|0000`: cv1 disabled
 - `15|01|0b01`: cv1 input note #1
@@ -300,6 +314,31 @@ assuming range is same as above
 
 gate mode: 0x01
 
+data: `XXYY` - mode, submode
+
+| value           | mode                 |
+| --------------- | -------------------- |
+| `00`            | disabled             |
+| `0bYY` - `0eYY` | gate note input #1-4 |
+| `01`            | midi note            |
+| `02`            | cc above value       |
+| `03`            | cc below value       |
+| `14`            | clock tick           |
+| `15`            | clock tick+run       |
+| `16`            | transport run        |
+| `17`            | transport restart    |
+| `19`            | transport stop       |
+| `1a`            | transport start/stop |
+
+| value | gate note input submode |
+| ----- | ----------------------- |
+| `00`  | all notes off           |
+| `01`  | first note on           |
+| `02`  | second note on          |
+| `03`  | third note on           |
+| `04`  | fourth note on          |
+| `05`  | any note on             |
+
 - `1f|01|0000`: gate1 disabled
 - `1f|01|0b00`: gate1 note input #1 all notes off
 - `1f|01|0b01`: gate1 note input #1 first note on
@@ -308,7 +347,7 @@ gate mode: 0x01
 - `1f|01|0b05`: gate1 note input #1 any note on
 - `1f|01|0100`: gate1 midi note. additional frames: `1f|02|0200`, `1f|04|007f`, `1f|05|0001`, `1f|0c|0200`
 - `1f|01|0201`: gate1 cc above. additional frames: `1f|02|0200`, `1f|0d|0040`, `1f|0c|0200`
-- `1f|01|0301`: gate1 cc above. additional frames: `1f|02|0300`, `1f|0d|0040`, `1f|0c|0200`
+- `1f|01|0301`: gate1 cc below. additional frames: `1f|02|0300`, `1f|0d|0040`, `1f|0c|0200`
 - `1f|01|1406`: gate1 clock tick. additional frames: `1f|0b|0000`, `1f|0c|0200`
 - `1f|01|1506`: gate1 clock tick+run. additional frames: `1f|0b|0000`, `1f|0c|0200`
 - `1f|01|1600`: gate1 transport run. additional frames: `1f|0c|0200`
@@ -334,15 +373,29 @@ data parts:
 
 #### midi note
 
+the minimum note for midi note settings is part of the gate mode frame
+
+min note: 0x01
+
+data: `01xx` - minimum note (0x00-0x7f | 0-127)
+
 - `1f|01|0100`: min note 0
 - `1f|01|010c`: min note 12
 
-assume min note follows same as input, but with id 0x0101
+assume min note restrictions follows same as input
+
+max note: 0x04
+
+data: `00xx` - maximum note (0x01-0x7f | 1-127)
 
 - `1f|04|000c`: max note 12
 - `1f|04|007f`: max note 127
 
-assume max note follows same as input
+assume max note restrictions follows same as input
+
+min velocity: 0x05
+
+dat: `00xx` - minimum velocity (0x01-0x7f | any,2-127)
 
 - `1f|05|0001`: min velocity any (1)
 - `1f|05|000b`: min velocity 11
@@ -378,7 +431,7 @@ data: `14xx` - clock tick rate
 
 tick offset: 0x0b
 
-data: `00xx` - offset time (0x00-0x7f, 0-127)
+data: `00xx` - offset time (0x00-0x7f | 0-127)
 
 even with 1/xT clocks, tick offset takes precedence
 
