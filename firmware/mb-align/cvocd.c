@@ -68,6 +68,40 @@ volatile byte rx_buffer[SZ_RXBUFFER];	// the MIDI receive buffer
 volatile byte rx_head = 0;				// buffer data insertion index
 volatile byte rx_tail = 0;				// buffer data retrieval index
 
+// MB-ALIGN: burst (= sequencer step) time stamps and the output scheduler
+#define BURST_GAP2			500		// idle > 1.0 ms starts a new burst
+#define DAC_LEAD2			300		// start the DAC transfer 0.6 ms before the fire time
+#define WIRE_BYTE2			160		// 0.32 ms: due is measured from the START of the first byte
+#define FIRE_COMP2			60		// 0.12 ms: interrupt + shift-register latency, fire this much earlier
+volatile byte rx_burst[SZ_RXBUFFER];	// burst id of each buffered byte
+volatile byte g_rx_idle_ms = 255;		// ms since the last MIDI byte (saturating)
+volatile unsigned int g_last_rx2 = 0;
+volatile byte g_burst_id = 0;
+volatile unsigned int g_burst_t0[8];
+byte g_msg_burst = 0;
+unsigned int g_hold2 = 0;
+unsigned int g_msg_due = 0;
+byte g_msg_hold = 0;
+// held steps waiting to be output, oldest first (each with its own gate word and CV)
+#define NQ 4
+typedef struct {
+	unsigned int due;			// fire time (Timer1 units)
+	unsigned int word;			// gate word to output
+	unsigned int retrig;		// retrig-mode gates (short drop at fire)
+	unsigned int offre;			// gates released and re-pressed in this step (drop early)
+	unsigned int wait;			// gates whose CV came too late: they open after the DAC write
+	int cv[CV_MAX];				// DAC values of this step
+	byte dac;					// 1 = cv must be written before firing
+	byte st;					// 1 = pre stage next, 2 = fire next, 3 = waiting for the DAC
+	byte late;					// CV / re-press arrived after the pre stage
+} HELD;
+volatile HELD g_q[NQ];
+volatile byte g_qh = 0;					// index of the oldest held step
+volatile byte g_qn = 0;					// number of held steps
+volatile byte g_out_now = 0;				// DAC-synced gates of a late message: output at once
+volatile unsigned int g_out_word = 0;		// what the shift registers show right now
+unsigned int g_off_seen = 0;				// gates released since the last join (main loop only)
+
 // State flags used while receiving MIDI data
 byte midi_status = 0;					// current MIDI message status (running status)
 byte midi_num_params = 0;				// number of parameters needed by current MIDI message
@@ -103,9 +137,180 @@ byte g_led_1_timeout = 0;					// ms after which LED1 is turned off
 byte g_led_2_timeout = 0;					// ms after which LED1 is turned off
 
 ////////////////////////////////////////////////////////////
+// MB-ALIGN helpers
+static void uart_rx(void);
+static unsigned int tmr1_read(void) {
+	byte h, l;
+	do {
+		h = TMR1H;
+		l = TMR1L;
+	} while(h != TMR1H);
+	return ((unsigned int)h << 8) | l;
+}
+
+unsigned int now2(void) {
+	return tmr1_read();
+}
+
+static void sr_shift(unsigned int d) {
+	unsigned int m1 = 0x0080;
+	unsigned int m2 = 0x8000;
+	P_SRLAT = 0;
+	while(m1) {
+		P_SRCLK = 0;
+		P_SRDAT1 = !!(d&m1);
+		P_SRDAT2 = !!(d&m2);
+		P_SRCLK = 1;
+		m1>>=1;
+		m2>>=1;
+	}
+	P_SRLAT = 1;
+	g_out_word = d;
+	uart_rx();				// MB-ALIGN: keep the 2-byte UART from overflowing
+}
+
+// MB-ALIGN: ISR only. Take every waiting MIDI byte (the UART holds only 2),
+// called first in the interrupt and between shift-register writes
+static void uart_rx(void) {
+	while(PIR1bits.RCIF) {
+		byte b = RCREG;
+		unsigned int t = tmr1_read();
+		if(g_rx_idle_ms > 1 || (unsigned int)(t - g_last_rx2) > BURST_GAP2) {
+			g_burst_id = (g_burst_id + 1) & 7;
+			g_burst_t0[g_burst_id] = t;
+		}
+		g_last_rx2 = t;
+		g_rx_idle_ms = 0;
+		byte next_head = (rx_head + 1)&SZ_RXBUFFER_MASK;
+		if(next_head != rx_tail) {
+			rx_buffer[rx_head] = b;
+			rx_burst[rx_head] = g_burst_id;
+			rx_head = next_head;
+		}
+		LED_1_PULSE(LED_PULSE_MIDI_IN);
+	}
+}
+
+static void dac_send(volatile int *v) {	// ISR only: start a DAC write (I2C idle)
+	cv_dac_prepare_from(v);
+	PIR1bits.SSP1IF = 0;
+	PIE1bits.SSP1IE = 1;
+	SSP1CON2bits.SEN = 1;
+}
+
+static void q_pre(volatile HELD *h) {		// ISR only: DAC + early drop of re-pressed gates
+	if(h->dac && !PIE1bits.SSP1IE) {
+		dac_send(h->cv);
+		h->dac = 0;
+	}
+	unsigned int pre = h->offre & h->word & g_out_word;
+	if(pre) {
+		sr_shift(g_out_word & ~pre);
+	}
+}
+
+static byte ccp_wait(unsigned int t) {	// ISR only: 1 = t not reached yet, compare armed
+	CCPR1L = (byte)t;
+	CCPR1H = (byte)(t >> 8);
+	PIE1bits.CCP1IE = 1;
+	return (int)(tmr1_read() - t) < 0;
+}
+
+// ISR only: run the held steps, oldest first. Called on CCP1 compare, after
+// a DAC write and whenever the main loop changed the queue (it pokes CCP1IF).
+static void align_run(void) {
+	while(g_qn) {
+		volatile HELD *h = &g_q[g_qh];
+		if(h->st == 1) {
+			if(ccp_wait(h->due - DAC_LEAD2)) {
+				return;
+			}
+			q_pre(h);
+			h->late = 0;
+			h->st = 2;
+		}
+		if(h->st == 2) {
+			if(h->late) {					// late CV / re-press: do the pre stage now
+				q_pre(h);
+				h->late = 0;
+			}
+			if(ccp_wait(h->due)) {
+				return;
+			}
+			if(h->dac && !PIE1bits.SSP1IE) {
+				dac_send(h->cv);
+				h->dac = 0;
+			}
+			if(h->dac || PIE1bits.SSP1IE) {
+				// fire everything except the gates still waiting for their CV
+				unsigned int w = (h->word & ~h->wait) | (g_out_word & h->wait);
+				unsigned int pre = (h->retrig | (h->offre & w & g_out_word)) & ~h->wait;
+				if(pre) {
+					sr_shift(w & ~pre);
+				}
+				sr_shift(w);
+				h->retrig &= h->wait;
+				h->offre &= h->wait;
+				h->st = 3;					// the rest when the DAC is done
+			}
+		}
+		if(h->st == 3) {
+			if(h->dac && !PIE1bits.SSP1IE) {
+				dac_send(h->cv);
+				h->dac = 0;
+			}
+			if(h->dac || PIE1bits.SSP1IE) {
+				PIE1bits.CCP1IE = 0;		// the I2C interrupt calls us again
+				return;
+			}
+		}
+		// fire the oldest held step
+		unsigned int w = h->word;
+		unsigned int pre = h->retrig | (h->offre & w & g_out_word);
+		if(pre) {
+			sr_shift(w & ~pre);				// retrigger: drop first (short gap)
+		}
+		sr_shift(w);
+		g_qh = (g_qh + 1) & (NQ - 1);
+		--g_qn;
+	}
+	PIE1bits.CCP1IE = 0;
+}
+
+void align_set_hold(byte hold_01ms) {
+	if(hold_01ms > ALIGN_HOLD_MAX) {
+		hold_01ms = ALIGN_HOLD_MAX;
+	}
+	g_global.align_hold = hold_01ms;
+	g_hold2 = (unsigned int)hold_01ms * 50;
+}
+
+// extra whole ms a trigger must last because its output is held until due
+byte align_extra_ms(void) {
+	if(!g_msg_hold) {
+		return 0;
+	}
+	int d = (int)(g_msg_due - now2());
+	if(d <= 0) {
+		return 0;
+	}
+	return (byte)((unsigned int)d >> 9) + 1;	// /512 ~ /500 2us units per ms
+}
+
+////////////////////////////////////////////////////////////
 // INTERRUPT SERVICE ROUTINE
 void __interrupt() isr(void)
 {
+	uart_rx();	// MB-ALIGN: MIDI bytes first (also polled during long interrupt work)
+
+	/////////////////////////////////////////////////////
+	// MB-ALIGN: CCP1 compare = time to start the DAC / fire the held gates
+	if(PIE1bits.CCP1IE && PIR1bits.CCP1IF)
+	{
+		PIR1bits.CCP1IF = 0;
+		align_run();
+	}
+
 	/////////////////////////////////////////////////////
 	// TIMER0 OVERFLOW
 	// once per millisecond
@@ -113,23 +318,13 @@ void __interrupt() isr(void)
 	{
 		TMR0 = TIMER_0_INIT_SCALAR;
 		ms_tick = 1;
+		if(g_rx_idle_ms != 255) {		// MB-ALIGN
+			++g_rx_idle_ms;
+		}
 //		++millis;
 		INTCONbits.TMR0IF = 0;		
 	}		
 	
-	/////////////////////////////////////////////////////
-	// UART RECEIVE
-	if(PIR1bits.RCIF)
-	{	
-		byte b = RCREG;
-		byte next_head = (rx_head + 1)&SZ_RXBUFFER_MASK;
-		if(next_head != rx_tail) {
-			rx_buffer[rx_head] = b;
-			rx_head = next_head;
-		}
-		LED_1_PULSE(LED_PULSE_MIDI_IN);
-		PIR1bits.RCIF = 0;
-	}
 
 	/////////////////////////////////////////////////////
 	// I2C INTERRUPT
@@ -144,6 +339,19 @@ void __interrupt() isr(void)
 			++g_i2c_tx_buf_index;			
 			SSP1CON2bits.PEN = 1; // send stop condition
 		}
+		else if(g_hold2 && g_qn && g_q[g_qh].dac) {
+			// MB-ALIGN: the oldest held step still needs its CV: send it next
+			cv_dac_prepare_from(g_q[g_qh].cv);
+			g_q[g_qh].dac = 0;
+			SSP1CON2bits.SEN = 1;			// start condition, interrupt stays enabled
+		}
+		else if(g_hold2 && !g_qn && g_cv_dac_pending) {
+			// MB-ALIGN: a newer CV arrived during this transfer: send it first and
+			// keep the gates that wait for their CV waiting until it is out
+			g_cv_dac_pending = 0;
+			cv_dac_prepare();
+			SSP1CON2bits.SEN = 1;
+		}
 		else {			
 			// check if there is any synchronised gate data (This mechanism is designed to trigger
 			// a gate associated with a note only after the CV has been output to the DAC, so the 
@@ -153,8 +361,12 @@ void __interrupt() isr(void)
 				g_sync_sr_data = 0;				// no syncronised data pending now..
 				g_sync_sr_data_pending = 0;		
 				g_sr_data_pending = 1;			// but we do need to load the new info to shift regs
+				g_out_now = 1;					// MB-ALIGN: belongs to a late message, no hold
 			}			
 			PIE1bits.SSP1IE = 0; // we're done - disable the I2C interrupt
+			if(g_qn) {						// MB-ALIGN: held step may be waiting for its CV
+				align_run();
+			}
 		}
 	}
 }
@@ -227,6 +439,14 @@ void timer_init() {
 	OPTION_REGbits.PS0 = 1; // }
 	INTCONbits.TMR0IE = 1; 	  // enabled timer 0 interrrupt
 	INTCONbits.TMR0IF = 0;     // clear interrupt fired flag
+
+	// MB-ALIGN: Timer1 free running at Fosc/4 / 8 = 2 us per count
+	T1GCON = 0;
+	T1CON = 0b00110001;
+	// CCP1 compare with Timer1, software interrupt only (pin untouched)
+	CCP1CON = 0b00001010;
+	PIE1bits.CCP1IE = 0;
+	PIR1bits.CCP1IF = 0;
 }
 
 ////////////////////////////////////////////////////////////
@@ -277,6 +497,7 @@ void sr_write(unsigned int nmask) {
 		m2>>=1;
 	}
 	P_SRLAT = 1;
+	g_out_word = d;	// MB-ALIGN
 }
 
 ////////////////////////////////////////////////////////////
@@ -309,6 +530,7 @@ byte midi_in()
 		
 		// read the character out of buffer
 		byte ch = rx_buffer[rx_tail];
+		g_msg_burst = rx_burst[rx_tail];	// MB-ALIGN
 		++rx_tail;
 		rx_tail&=SZ_RXBUFFER_MASK;
 
@@ -569,6 +791,17 @@ void main()
 		
 		// poll for incoming MIDI data
 		byte msg = midi_in();		
+		// MB-ALIGN: every output caused by this message is due at
+		// (start of the first byte of its burst) + hold
+		g_msg_hold = 0;
+		if(msg && g_hold2) {
+			unsigned int due = g_burst_t0[g_msg_burst] + g_hold2 - WIRE_BYTE2 - FIRE_COMP2;
+			if((int)(due - now2()) > (int)g_hold2) {
+				due = now2();		// stale stamp (time base wrapped): fire at once
+			}
+			g_msg_due = due;
+			g_msg_hold = 1;
+		}
 		switch(msg & 0xF0) {
 		// REALTIME MESSAGE
 		case 0xF0:
@@ -645,6 +878,88 @@ void main()
 			break;
 		}
 				
+		// MB-ALIGN: held output path
+		if(g_hold2) {
+			if(g_sr_data_pending || g_sr_retrigs || g_cv_dac_pending || g_sync_sr_data_pending) {
+				byte hold = !g_out_now && g_msg_hold && (int)(g_msg_due - now2()) > 0;
+				if(hold && g_qn == NQ) {
+					while(g_qn == NQ) {		// all slots busy (very dense MIDI): wait for one
+					}
+				}
+				INTCONbits.GIE = 0;
+				if(hold || g_qn) {
+					volatile HELD *e;
+					byte tail = (g_qh + g_qn - 1) & (NQ - 1);
+					byte fresh = 0;
+					if(!g_qn || (hold && g_q[tail].due != g_msg_due)) {
+						tail = (g_qh + g_qn) & (NQ - 1);	// new held step
+						e = &g_q[tail];
+						e->due = hold ? g_msg_due : now2();
+						e->retrig = 0;
+						e->offre = 0;
+						e->wait = 0;
+						e->dac = 0;
+						++g_qn;
+						fresh = 1;
+					}
+					e = &g_q[tail];
+					// the DAC is written before the fire (pre stage or wait), so the
+					// note gates waiting for their CV can join the held word
+					if(g_sync_sr_data_pending) {
+						if((int)(now2() - (unsigned int)(e->due - DAC_LEAD2)) >= 0) {
+							e->wait |= g_sync_sr_data;	// CV too late for the pre stage
+						}
+						g_sr_data |= g_sync_sr_data;
+						g_sync_sr_data = 0;
+						g_sync_sr_data_pending = 0;
+					}
+					g_out_now = 0;
+					e->word = g_sr_data;
+					e->retrig |= g_sr_retrigs;
+					e->offre |= g_off_seen;
+					g_off_seen = 0;
+					if(g_cv_dac_pending) {
+						for(byte i=0; i<CV_MAX; ++i) {
+							e->cv[i] = l_dac[i];
+						}
+						e->dac = 1;
+						g_cv_dac_pending = 0;
+					}
+					g_sr_data_pending = 0;
+					g_sr_retrigs = 0;
+					byte need_pre = e->dac || (e->offre & e->word);
+					if(fresh) {
+						e->st = need_pre ? 1 : 2;
+						e->late = 0;
+					}
+					else if(need_pre && e->st == 2) {
+						e->late = 1;				// pre stage done or skipped: do it before firing
+					}
+					PIE1bits.CCP1IE = 1;			// let the interrupt run the queue
+					PIR1bits.CCP1IF = 1;
+					INTCONbits.GIE = 1;
+				}
+				else {						// nothing held: output at once (stock behaviour,
+					g_off_seen = 0;			// note gates still wait for their CV via the sync bits)
+					g_out_now = 0;
+					INTCONbits.GIE = 1;
+					if(g_cv_dac_pending && !PIE1bits.SSP1IE) {
+						cv_dac_prepare();
+						i2c_send_async();
+						g_cv_dac_pending = 0;
+					}
+					if(g_sr_retrigs) {
+						sr_write(g_sr_retrigs);
+						g_sr_retrigs = 0;
+					}
+					if(g_sr_data_pending) {
+						g_sr_data_pending = 0;
+						sr_write(0);
+					}
+				}
+			}
+			continue;
+		}
 		// check if there is any CV data to send out and no i2c transmit in progress
 		if(!PIE1bits.SSP1IE && g_cv_dac_pending) {
 			cv_dac_prepare(); 

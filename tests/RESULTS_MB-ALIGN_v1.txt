@@ -1,0 +1,161 @@
+T1 timing (ms from the step's first MIDI byte)
+  hold 0 ms:
+    hat                    g4=0.58 g7=1.65  spread 1.07
+    kick+hat               g4=0.58 g5=1.68 g7=2.61  spread 2.02
+    kick+snare+hat         g4=0.59 g5=1.67 g6=2.65 g7=3.57  spread 2.98
+    voice+hat              g1=2.07 g4=0.58 g7=2.62  spread 2.03
+    kick+voice+hat+voice   g1=2.98 g2=4.91 g4=0.58 g5=1.68 g7=3.60  spread 4.32
+    hat+kick+voice+voice   g1=3.94 g2=4.84 g4=0.59 g5=2.63 g7=1.67  spread 4.26
+    4 drums                g4=0.59 g5=1.68 g6=2.64 g7=3.61 g8=4.53  spread 3.94
+    3 voices               g1=2.02 g2=2.98 g3=3.94 g4=0.59  spread 3.36
+    voice+3 drums          g1=2.02 g4=0.58 g5=2.64 g6=3.60 g7=4.53  spread 3.94
+  hold 2.5 ms:
+    hat                    g4=2.53 g7=2.53  spread 0.00
+    kick+hat               g4=2.53 g5=2.53 g7=2.84  spread 0.31
+    kick+snare+hat         g4=2.53 g5=2.53 g6=2.88 g7=3.63  spread 1.10
+    voice+hat              g1=2.58 g4=2.53 g7=2.88  spread 0.34
+    kick+voice+hat+voice   g1=3.23 g2=4.94 g4=2.53 g5=2.53 g7=3.76  spread 2.41
+    hat+kick+voice+voice   g1=3.99 g2=4.89 g4=2.53 g5=2.89 g7=2.53  spread 2.36
+    4 drums                g4=2.53 g5=2.53 g6=2.88 g7=3.66 g8=4.59  spread 2.06
+    3 voices               g1=2.53 g2=3.22 g3=4.07 g4=2.53  spread 1.54
+    voice+3 drums          g1=2.53 g4=2.53 g5=2.90 g6=3.66 g7=4.59  spread 2.06
+  [PASS] T1 hold 2.5: never early: 0 early gates
+  [PASS] T1 hold 2.5: steps that fit fire together (<=0.15 ms): all aligned
+  [PASS] T1 hold 2.5: wobble across fitting step types <=0.15 ms: 0.007 ms (all steps incl. overfull: 2.34 ms)
+  hold 3.4 ms:
+    hat                    g4=3.43 g7=3.43  spread 0.00
+    kick+hat               g4=3.44 g5=3.44 g7=3.44  spread 0.00
+    kick+snare+hat         g4=3.43 g5=3.43 g6=3.43 g7=3.81  spread 0.37
+    voice+hat              g1=3.43 g4=3.43 g7=3.43  spread 0.00
+    kick+voice+hat+voice   g1=3.43 g2=4.94 g4=3.43 g5=3.43 g7=3.85  spread 1.51
+    hat+kick+voice+voice   g1=4.19 g2=5.00 g4=3.43 g5=3.43 g7=3.43  spread 1.57
+    4 drums                g4=3.43 g5=3.43 g6=3.43 g7=3.85 g8=4.59  spread 1.15
+    3 voices               g1=3.43 g2=3.43 g3=4.16 g4=3.43  spread 0.72
+    voice+3 drums          g1=3.43 g4=3.43 g5=3.43 g6=3.84 g7=4.59  spread 1.16
+  [PASS] T1 hold 3.4: never early: 0 early gates
+  [PASS] T1 hold 3.4: steps that fit fire together (<=0.15 ms): all aligned
+  [PASS] T1 hold 3.4: wobble across fitting step types <=0.15 ms: 0.009 ms (all steps incl. overfull: 2.08 ms)
+  hold 4.5 ms:
+    hat                    g4=4.53 g7=4.53  spread 0.00
+    kick+hat               g4=4.53 g5=4.53 g7=4.53  spread 0.00
+    kick+snare+hat         g4=4.54 g5=4.54 g6=4.54 g7=4.54  spread 0.00
+    voice+hat              g1=4.53 g4=4.53 g7=4.53  spread 0.00
+    kick+voice+hat+voice   g1=4.54 g2=5.11 g4=4.54 g5=4.54 g7=4.54  spread 0.57
+    hat+kick+voice+voice   g1=4.54 g2=5.06 g4=4.54 g5=4.54 g7=4.54  spread 0.52
+    4 drums                g4=4.54 g5=4.54 g6=4.54 g7=4.54 g8=4.77  spread 0.23
+    3 voices               g1=4.54 g2=4.54 g3=4.57 g4=4.54  spread 0.03
+    voice+3 drums          g1=4.53 g4=4.53 g5=4.53 g6=4.53 g7=4.76  spread 0.23
+  [PASS] T1 hold 4.5: never early: 0 early gates
+  [PASS] T1 hold 4.5: steps that fit fire together (<=0.15 ms): all aligned
+  [PASS] T1 hold 4.5: wobble across fitting step types <=0.15 ms: 0.013 ms (all steps incl. overfull: 1.14 ms)
+T2 function vs reference
+  reference 10 ms triggers: 9.38..15.34 ms
+  [PASS] T2 hold 0: same gate edges on all 12 gates: 536 edges
+  [PASS] T2 hold 0: same CV values sequence: 79 distinct CV states
+  [PASS] T2 hold 0: voice gates never open before their pitch is on the DAC: 32 voice gate opens
+  [PASS] T2 hold 0: 10 ms triggers 9..15.8 ms (not worse than reference): min 9.94 max 13.29 ms over 44 triggers
+  [PASS] T2 hold 2.5: same gate edges on all 12 gates: 536 edges
+  [PASS] T2 hold 2.5: same settled CV at every step: 192 steps
+  [PASS] T2 hold 2.5: voice gates never open before their pitch is on the DAC: 32 voice gate opens
+  [PASS] T2 hold 2.5: 10 ms triggers 9..15.8 ms (not worse than reference): min 9.73 max 10.94 ms over 44 triggers
+  [PASS] T2 hold 3.4: same gate edges on all 12 gates: 536 edges
+  [PASS] T2 hold 3.4: same settled CV at every step: 192 steps
+  [PASS] T2 hold 3.4: voice gates never open before their pitch is on the DAC: 32 voice gate opens
+  [PASS] T2 hold 3.4: 10 ms triggers 9..15.8 ms (not worse than reference): min 9.75 max 11.16 ms over 44 triggers
+  [PASS] T2 hold 4.5: same gate edges on all 12 gates: 536 edges
+  [PASS] T2 hold 4.5: same settled CV at every step: 192 steps
+  [PASS] T2 hold 4.5: voice gates never open before their pitch is on the DAC: 32 voice gate opens
+  [PASS] T2 hold 4.5: 10 ms triggers 9..15.8 ms (not worse than reference): min 9.88 max 11.13 ms over 44 triggers
+T3 stress: 4 drums + 3 voices on EVERY 16th at 120 BPM + CC stream
+  reference v4.20: drum triggers [32, 32, 32, 32] of 32, stuck gates none
+  [PASS] T3 120 BPM hold 2.5: no lost drum triggers: [32, 32, 32, 32] of 32
+  [PASS] T3 120 BPM hold 2.5: no stuck gates at the end: all off
+T3 stress: 4 drums + 3 voices on EVERY 16th at 200 BPM + CC stream
+  reference v4.20: drum triggers [54, 54, 54, 54] of 54, stuck gates none
+  [PASS] T3 200 BPM hold 2.5: no lost drum triggers: [54, 54, 54, 54] of 54
+  [PASS] T3 200 BPM hold 2.5: no stuck gates at the end: all off
+T4 time-base wrap (gaps of 140, 270, 300, 1000 ms)
+  [PASS] T4 hold 2.5: aligned after every gap: 16 gates, 2.53..2.53 ms
+T3 stress: 4 drums + 3 voices on EVERY 16th at 120 BPM + CC stream
+  reference v4.20: drum triggers [32, 32, 32, 32] of 32, stuck gates none
+  [PASS] T3 120 BPM hold 3.4: no lost drum triggers: [32, 32, 32, 32] of 32
+  [PASS] T3 120 BPM hold 3.4: no stuck gates at the end: all off
+T3 stress: 4 drums + 3 voices on EVERY 16th at 200 BPM + CC stream
+  reference v4.20: drum triggers [54, 54, 54, 54] of 54, stuck gates none
+  [PASS] T3 200 BPM hold 3.4: no lost drum triggers: [54, 54, 54, 54] of 54
+  [PASS] T3 200 BPM hold 3.4: no stuck gates at the end: all off
+T4 time-base wrap (gaps of 140, 270, 300, 1000 ms)
+  [PASS] T4 hold 3.4: aligned after every gap: 24 gates, 3.43..3.44 ms
+T3 stress: 4 drums + 3 voices on EVERY 16th at 120 BPM + CC stream
+  reference v4.20: drum triggers [32, 32, 32, 32] of 32, stuck gates none
+  [PASS] T3 120 BPM hold 4.5: no lost drum triggers: [32, 32, 32, 32] of 32
+  [PASS] T3 120 BPM hold 4.5: no stuck gates at the end: all off
+T3 stress: 4 drums + 3 voices on EVERY 16th at 200 BPM + CC stream
+  reference v4.20: drum triggers [54, 54, 54, 54] of 54, stuck gates none
+  [PASS] T3 200 BPM hold 4.5: no lost drum triggers: [54, 54, 54, 54] of 54
+  [PASS] T3 200 BPM hold 4.5: no stuck gates at the end: all off
+T4 time-base wrap (gaps of 140, 270, 300, 1000 ms)
+  [PASS] T4 hold 4.5: aligned after every gap: 24 gates, 4.53..4.54 ms
+T5 live NRPN hold change (off -> 3.4 ms -> off)
+  [PASS] T5 NRPN switches hold live: off=1.64ms 3.4=3.43ms off2=1.65ms
+T6 feature matrix, tier 1 (strict vs reference; <=1 message per input per step)
+  [PASS] T6 seed 1 hold 0: same gate edges: 364 edges
+  [PASS] T6 seed 1 hold 0: same CV sequence: 52 states
+  [PASS] T6 seed 1 hold 2.5: same gate edges: 364 edges
+  [PASS] T6 seed 1 hold 2.5: same settled CV: 256 steps
+  [PASS] T6 seed 1 hold 3.4: same gate edges: 364 edges
+  [PASS] T6 seed 1 hold 3.4: same settled CV: 256 steps
+  [PASS] T6 seed 1 hold 4.5: same gate edges: 364 edges
+  [PASS] T6 seed 1 hold 4.5: same settled CV: 256 steps
+  [PASS] T6 seed 2 hold 0: same gate edges: 394 edges
+  [PASS] T6 seed 2 hold 0: same CV sequence: 49 states
+  [PASS] T6 seed 2 hold 2.5: same gate edges: 394 edges
+  [PASS] T6 seed 2 hold 2.5: same settled CV: 256 steps
+  [PASS] T6 seed 2 hold 3.4: same gate edges: 394 edges
+  [PASS] T6 seed 2 hold 3.4: same settled CV: 256 steps
+  [PASS] T6 seed 2 hold 4.5: same gate edges: 394 edges
+  [PASS] T6 seed 2 hold 4.5: same settled CV: 256 steps
+  [PASS] T6 seed 3 hold 0: same gate edges: 374 edges
+  [PASS] T6 seed 3 hold 0: same CV sequence: 50 states
+  [PASS] T6 seed 3 hold 2.5: same gate edges: 374 edges
+  [PASS] T6 seed 3 hold 2.5: same settled CV: 256 steps
+  [PASS] T6 seed 3 hold 3.4: same gate edges: 374 edges
+  [PASS] T6 seed 3 hold 3.4: same settled CV: 256 steps
+  [PASS] T6 seed 3 hold 4.5: same gate edges: 374 edges
+  [PASS] T6 seed 3 hold 4.5: same settled CV: 256 steps
+T6 feature matrix, tier 2 (dense steps: hold on vs hold off, settled states + fired triggers)
+  [PASS] T6b seed 101 hold 2.5: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 101 hold 3.4: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 101 hold 4.5: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 102 hold 2.5: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 102 hold 3.4: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 102 hold 4.5: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 103 hold 2.5: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 103 hold 3.4: same settled gates/CVs and fired triggers per step: 256 steps
+  [PASS] T6b seed 103 hold 4.5: same settled gates/CVs and fired triggers per step: 256 steps
+T7 robustness: running status, F8 inside messages, active sensing
+  [PASS] T7 hold 0: same gate edges: 408 edges
+  [PASS] T7 hold 0: same CV sequence: 42 states
+  [PASS] T7 hold 2.5: same gate edges: 408 edges
+  [PASS] T7 hold 2.5: same settled CV: 256 steps
+  [PASS] T7 hold 3.4: same gate edges: 408 edges
+  [PASS] T7 hold 3.4: same settled CV: 256 steps
+  [PASS] T7 hold 4.5: same gate edges: 408 edges
+  [PASS] T7 hold 4.5: same settled CV: 256 steps
+T7b patch reload while playing (module freezes ~1 s; bytes during the freeze may be dropped)
+  [PASS] T7b hold 0: drums play again after the reload: 16 drum hits after the freeze
+  [PASS] T7b hold 0: no more stuck gates than the reference: dut [1], reference [1] (notes lost in the freeze)
+  [PASS] T7b hold 2.5: drums play again after the reload: 16 drum hits after the freeze
+  [PASS] T7b hold 2.5: no more stuck gates than the reference: dut [1], reference [1] (notes lost in the freeze)
+  [PASS] T7b hold 3.4: drums play again after the reload: 16 drum hits after the freeze
+  [PASS] T7b hold 3.4: no more stuck gates than the reference: dut [1], reference [1] (notes lost in the freeze)
+  [PASS] T7b hold 4.5: drums play again after the reload: 16 drum hits after the freeze
+  [PASS] T7b hold 4.5: no more stuck gates than the reference: dut [1], reference [1] (notes lost in the freeze)
+T8 long run: 60 s of music (time base wraps ~460 times)
+  [PASS] T8 hold 3.4: 60 s same gate edges: 8414 edges
+  [PASS] T8 hold 3.4: drum/clock offsets over 60 s: 161 gates, 3.428..3.439 ms
+T9 stuck-gate bug of v4.20 (note-off while its CV is still being written)
+  gate stuck high after release: v4.20 60 of 60, new firmware 0 of 60
+  [PASS] T9 new firmware: no stuck gates: 0 stuck (v4.20: 60)
+
+93/93 checks passed

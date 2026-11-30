@@ -244,9 +244,9 @@ static void chord_note(NOTE_STACK *pstack, byte which_stack, byte chord_size, by
 void stack_midi_note(byte chan, byte note, byte vel) 
 {
 	// for each note stack
-	for(byte which_stack=0; which_stack<NUM_NOTE_STACKS; ++which_stack) {
-		NOTE_STACK *pstack = &g_stack[which_stack];		
-		NOTE_STACK_CFG *pcfg = &g_stack_cfg[which_stack];		
+	NOTE_STACK *pstack = g_stack;		// MB-ALIGN: pointer walk
+	NOTE_STACK_CFG *pcfg = g_stack_cfg;
+	for(byte which_stack=0; which_stack<NUM_NOTE_STACKS; ++which_stack, ++pstack, ++pcfg) {
 
 		// channel matches?
 		if(!IS_CHAN(pcfg->chan, chan))
@@ -291,9 +291,9 @@ void stack_midi_note(byte chan, byte note, byte vel)
 void stack_midi_bend(byte chan, int bend) 
 {	
 	char i;
-	for(i=0; i<NUM_NOTE_STACKS; ++i) {
-		NOTE_STACK_CFG *pcfg = &g_stack_cfg[i];		
-		NOTE_STACK *pstack = &g_stack[i];		
+	NOTE_STACK_CFG *pcfg = g_stack_cfg;		// MB-ALIGN: pointer walk
+	NOTE_STACK *pstack = g_stack;
+	for(i=0; i<NUM_NOTE_STACKS; ++i, ++pcfg, ++pstack) {
 		
 		// does the MIDI channel match?
 		if(!IS_CHAN(pcfg->chan, chan))
@@ -301,7 +301,7 @@ void stack_midi_bend(byte chan, int bend)
 
 		// pitch bend units are 256 * number of midi notes offset 
 		// and can be positive or negative
-		int new_bend = ((long)pcfg->bend_range * (bend - 8192))/32;
+		int new_bend = (int)(((long)pcfg->bend_range * (bend - 8192)) >> 5);	// XC8 port: BoostC shift semantics
 		if(pstack->bend != new_bend) {
 			pstack->bend = new_bend;
 			cv_event(EV_BEND, i);

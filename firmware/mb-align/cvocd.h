@@ -199,6 +199,7 @@ enum {
 	NRPNL_TRANSPOSE		= 14,
 	NRPNL_VOLTS			= 15,
 	NRPNL_PITCH_SCHEME  = 16,
+	NRPNL_ALIGN_HOLD	= 32,	// MB-ALIGN: global, step-aligned output hold in 0.1 ms (0 = off)
 	NRPNL_CAL_SCALE  	= 98,
 	NRPNL_CAL_OFS  		= 99,
 	NRPNL_SAVE			= 100
@@ -265,6 +266,7 @@ typedef unsigned char byte;
 typedef struct {
 	byte chan;
 	byte gate_duration;
+	byte align_hold;	// MB-ALIGN: 0.1 ms units, 0 = off
 } GLOBAL_CFG;
 
 // note stack config
@@ -293,6 +295,17 @@ typedef struct {
 extern byte g_led_1_timeout;	// XC8 port: match definition
 extern byte g_led_2_timeout;
 extern GLOBAL_CFG g_global;
+
+// MB-ALIGN: step-aligned output timing. Time base = Timer1, 2 us per count,
+// 16 bit (wraps every 131 ms). Outputs are fired by the CCP1 compare interrupt.
+#define ALIGN_HOLD_MAX		60		// 6.0 ms
+extern unsigned int g_hold2;		// hold in 2 us units (0 = feature off)
+extern unsigned int g_msg_due;		// output time for the message being processed
+extern byte g_msg_hold;				// 1 while a message with a due time is processed
+unsigned int now2(void);
+extern unsigned int g_off_seen;		// MB-ALIGN: gates released while processing
+byte align_extra_ms(void);
+void align_set_hold(byte hold_01ms);
 extern NOTE_STACK g_stack[NUM_NOTE_STACKS];
 extern NOTE_STACK_CFG g_stack_cfg[NUM_NOTE_STACKS];
 extern volatile byte g_cv_dac_pending;	// XC8 port: match definition
@@ -354,6 +367,8 @@ void cv_init();
 void cv_reset();
 byte cv_nrpn(byte which_cv, byte param_lo, byte value_hi, byte value_lo);
 void cv_dac_prepare();
+void cv_dac_prepare_from(volatile int *v);
+extern int l_dac[CV_MAX];
 byte *cv_storage(int *len);
 
 // STORAGE

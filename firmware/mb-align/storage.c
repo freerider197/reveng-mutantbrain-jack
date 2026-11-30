@@ -32,7 +32,7 @@
 // LOCAL DATA
 //
 
-#define MAGIC_COOKIE 0xA9
+#define MAGIC_COOKIE 0xB1	// MB-ALIGN: new layout, old stored patches are ignored
 
 //
 // LOCAL FUNCTIONS
@@ -88,6 +88,7 @@ void storage_read_patch()
 	storage_read(stack_storage(&len), len, &storage_ofs);
 	storage_read(cv_storage(&len), len, &storage_ofs);
 	storage_read(gate_storage(&len), len, &storage_ofs);
+	align_set_hold(g_global.align_hold);	// MB-ALIGN: rebuild derived hold time
 }
 
 //

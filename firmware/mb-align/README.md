@@ -1,38 +1,64 @@
 # MB-ALIGN firmware (Mutant Brain / CV.OCD, PIC16F1825)
 
-Based on hotchk155's XC8 port of the CV.OCD firmware (`UPSTREAM_COMMIT`),
-licensed CC BY-NC-SA 4.0. Original by Jason Hotchkiss / Sixty Four Pixels.
-Changes are marked `MB-ALIGN`.
+Your Mutant Brain v4.20 firmware (= CV.OCD 5.0, by Jason Hotchkiss / Sixty
+Four Pixels, CC BY-NC-SA 4.0), ported from BoostC to XC8, with these changes
+marked `MB-ALIGN`:
 
-## What it adds
+| Change | What it does |
+|---|---|
+| **Aligned hold** (`01 20 00 nn`, nn = 0.1 ms, 0 = off) | The first MIDI byte after more than 1 ms of silence starts a "step". Every gate and CV of that step, clock included, is output together at step + hold, using a hardware compare interrupt. Up to 4 held steps are queued. Pitch goes to the DAC 0.6 ms before the gate opens. A gate whose pitch arrives too late opens right after its DAC write; the others stay on time. |
+| Faster processing | Pointer loops and per-event gate lists instead of index multiplies; exact shift-based divide by 12. A voice note takes about 0.9 ms (v4.20: about 2.9 ms); a drum note about 0.45 ms (v4.20: about 1.1 ms). Results are bit-identical. |
+| **Bug fix: stuck gates** | v4.20 left a voice gate stuck on when the note-off came while its CV was still being written (60 of 60 times in test T9). Now fixed, as in later CV.OCD. |
+| Tighter trigger lengths | A 10 ms trigger is 9.8–12.9 ms (v4.20: 9.4–15.3 ms under load). |
 
-**Step-aligned output hold** (global param `01 20 00 nn`, nn = 0.1 ms, 0 = off):
-- The first MIDI byte after more than 1 ms of silence starts a "step". The
-  firmware time-stamps it in 4 µs units.
-- Every gate and CV change caused by that step fires at **step + hold**,
-  clock gate included, all together.
-- The DAC is written 0.6 ms before the fire time, so pitch is settled when
-  the gate opens.
-- Trigger lengths are counted from the fire time.
-- Off (0) means stock behaviour.
+Hold off behaves like v4.20 (plus the bug fix).
 
-## Status
+## Measured in the simulator (`tests/RESULTS_MB-ALIGN_v1.txt`, 93/93 checks pass)
 
-Not yet compiled, simulated or flashed.
+ms from the step's first MIDI byte. The clock is always on the step.
+
+| Step | v4.20 | hold 3.4 | hold 4.5 |
+|---|---|---|---|
+| clock + hat | 1.0 / 2.3 | all 3.43 | all 4.53 |
+| clock + kick + hat | 1.0 / 2.3 / 3.4 | all 3.44 | all 4.53 |
+| clock + kick + snare + hat | 1.0 … 4.5 | 3.43, hat 3.81 | all 4.54 |
+| clock + voice + hat | 1.0 / 4.1 / 5.1 | all 3.43 | all 4.53 |
+| clock + 3 voices | up to 9 ms | 3.43, 3rd 4.16 | 4.54 … 4.57 |
+| clock + kick + voice + hat + voice | 1.0 … 9.1 | 3.43 … 4.94 | all 4.54, 2nd voice 5.11 |
+
+Gates are never early, and jitter between steps is ≤ 0.013 ms on steps that
+fit the hold.
+
+**Rule of thumb:**
+- hold 3.4 holds clock + 2 notes
+- hold 4.5 holds clock + 3 notes, or 4 drum notes with the 4th 0.2 ms late
+- a step with more than that fires as soon as it can: late, never early
 
 ## Build / test / flash
 
 ```
-./build.sh                                   # needs Microchip XC8 (xc8-cc in PATH)
-python3 ../../tests/fwtest.py --ref <mb420.hex> --dut out/mb_align.hex
+./build.sh                                   # XC8 v4.00 + PIC12-16F1xxx DFP
+python3 ../../tests/fwtest.py --ref mb420.hex --ref2 refB.hex --dut out/mb_align.hex
 ```
 
-To flash:
-1. Unplug everything else from the MIDI line.
-2. Hold the button at power-up.
-3. Send `out/mb_align.syx` with 100 ms between messages.
-4. Power-cycle.
-5. Resend your patch: the stored patch is reset because the storage layout
-   changed.
+**Flash** `release/MB-ALIGN_v1.syx` (sha256 in `release/SHA256SUMS`):
+1. Unplug every other MIDI source. One stray byte breaks the upload.
+2. Hold the button at power-up; both top LEDs light.
+3. Send the file with 100 ms between messages (SysEx Librarian, or
+   `tools/fwsyx.py send`).
+4. Success: the LEDs blink alternately. Power-cycle.
+5. **Resend your patch**, including `"align_hold_ms": 4.5`. The old stored
+   patch is ignored because its layout changed.
 
-**Rollback:** flash `BETA_FIRMWARE_MutantBrain_v420.syx` the same way.
+**Rollback:** flash your `BETA_FIRMWARE_MutantBrain_v420.syx` the same way.
+
+## Not covered by the simulator
+
+Check these on hardware:
+- **Real DAC behaviour:** I2C acknowledgements and analog settling.
+- **The real Octatrack MIDI byte order within a step.**
+- **Your module's PCB revision:** it should match, because your official
+  firmware is identical to CV.OCD's.
+
+The simulator (gpsim) has two known faults, worked around here: it lacks RAM
+0x638–0x64F, and its UART FIFO duplicates bytes when reads are late.

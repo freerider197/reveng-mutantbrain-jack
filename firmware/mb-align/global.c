@@ -69,6 +69,11 @@ byte global_nrpn(byte param_lo, byte value_hi, byte value_lo)
 	
 	////////////////////////////////////////////////////////////////
 	// SAVE
+	// MB-ALIGN: step-aligned output hold, value_lo in 0.1 ms (0 = off)
+	case NRPNL_ALIGN_HOLD:
+		align_set_hold(value_lo);
+		return 1;
+
 	case NRPNL_SAVE:
 		storage_write_patch();	// store to EEPROM 
 		return 1;
@@ -88,6 +93,7 @@ byte *global_storage(int *len) {
 void global_init() {
 	g_global.chan = DEFAULT_MIDI_CHANNEL; // default MIDI channel
 	g_global.gate_duration = DEFAULT_GATE_DURATION; // default gate duration
+	align_set_hold(0);	// MB-ALIGN: off until a patch sets it
 }
 
 //

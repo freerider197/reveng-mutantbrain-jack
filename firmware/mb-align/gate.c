@@ -144,6 +144,17 @@ static GATE_OUT_CFG l_gate_cfg[GATE_MAX];
 // gate status
 static GATE_OUT l_gate[GATE_MAX];
 
+// MB-ALIGN: which gates each kind of event can touch (rebuilt on every config
+// change) so the per-message loops skip gates that cannot match
+static const unsigned int l_bit[GATE_MAX] = {1,2,4,8,16,32,64,128,256,512,1024,2048};
+static unsigned int l_mask_stack[NUM_NOTE_STACKS];	// gates driven by each note input
+static unsigned int l_mask_note;					// raw MIDI note gates
+static unsigned int l_mask_cc;						// CC above/below gates
+static unsigned int l_mask_tick;					// clock tick gates
+static unsigned int l_mask_count;					// gates with a running duration counter
+static void gate_masks(void);
+static unsigned int l_end_due[GATE_MAX];			// MB-ALIGN: output-time end of each running trigger
+
 //
 // LOCAL FUNCTIONS
 //
@@ -179,6 +190,14 @@ static void trigger(GATE_OUT *pgate, GATE_OUT_CFG *pcfg, byte which_gate, byte t
 		if(pcfg->event.flags & GATE_FLAG_RETRIG) {
 			g_sr_retrigs |= gate_bit;
 		}
+
+		// MB-ALIGN: the firmware runs ahead of the held outputs. If, in output
+		// time, the running trigger of this gate is over before this event
+		// fires, it is a new pulse: retrigger (drop and fire again)
+		if(g_msg_hold && pgate->counter && (g_sr_data & gate_bit) &&
+			(int)(g_msg_due - l_end_due[which_gate]) >= 0) {
+			g_off_seen |= gate_bit;
+		}
 		
 		if(sync && g_cv_dac_pending) {
 			// synchronised trigger - set trigger bits to be 
@@ -207,17 +226,27 @@ static void trigger(GATE_OUT *pgate, GATE_OUT_CFG *pcfg, byte which_gate, byte t
 		
 		// compensate for immediate decrement 
 		if(pgate->counter) {
+			l_end_due[which_gate] = g_msg_due + (unsigned int)pgate->counter * 500;	// MB-ALIGN
 			++pgate->counter;
+			pgate->counter += align_extra_ms();	// MB-ALIGN: count from the held fire time
+			l_mask_count |= l_bit[which_gate];
+		}
+		else {
+			l_mask_count &= ~l_bit[which_gate];
 		}
 	}
 	// trigger OFF - no worries about synchronisation
 	else
 	{
+		g_sync_sr_data &= ~gate_bit;	// FIX (as in later CV.OCD): cancel a gate still waiting for its CV,
+										// else it turns on after the note-off and sticks
 		if(g_sr_data & gate_bit) {
+			g_off_seen |= gate_bit;		// MB-ALIGN: released (re-press in the same step = retrigger)
 			g_sr_data &= ~gate_bit;
 			g_sr_data_pending = 1;	
 		}
 		pgate->counter = 0;
+		l_mask_count &= ~l_bit[which_gate];	// MB-ALIGN
 	}	
 }
 
@@ -233,9 +262,16 @@ void gate_event(byte event, byte stack_id)
 {
 
 	// iterate thru gate outputs
-	for(byte which_gate=0; which_gate<GATE_MAX; ++which_gate) {	
-		GATE_OUT *pgate = &l_gate[which_gate];
-		GATE_OUT_CFG *pcfg = &l_gate_cfg[which_gate];
+	if(stack_id >= NUM_NOTE_STACKS) {
+		return;
+	}
+	unsigned int m = l_mask_stack[stack_id];	// MB-ALIGN: only gates on this input
+	GATE_OUT *pgate = l_gate;
+	GATE_OUT_CFG *pcfg = l_gate_cfg;
+	for(byte which_gate=0; m; ++which_gate, ++pgate, ++pcfg, m >>= 1) {
+		if(!(m & 1)) {
+			continue;
+		}
 		
 		// check if this output is possibly watching the note stack
 		// that sourced the event
@@ -303,9 +339,13 @@ void gate_event(byte event, byte stack_id)
 void gate_midi_note(byte chan, byte note, byte vel) 
 {
 	// for each gate output
-	for(byte which_gate=0; which_gate<GATE_MAX; ++which_gate) {
-		GATE_OUT *pgate = &l_gate[which_gate];
-		GATE_OUT_CFG *pcfg = &l_gate_cfg[which_gate];
+	unsigned int m = l_mask_note;		// MB-ALIGN: only raw note gates
+	GATE_OUT *pgate = l_gate;
+	GATE_OUT_CFG *pcfg = l_gate_cfg;
+	for(byte which_gate=0; m; ++which_gate, ++pgate, ++pcfg, m >>= 1) {
+		if(!(m & 1)) {
+			continue;
+		}
 		
 		// does this gate respond to midi note?
 		if(pcfg->event.mode != GATE_MIDI_NOTE)
@@ -331,9 +371,13 @@ void gate_midi_note(byte chan, byte note, byte vel)
 void gate_midi_cc(byte chan, byte cc, byte value) 
 {
 	// for each gate output
-	for(byte which_gate=0; which_gate<GATE_MAX; ++which_gate) {
-		GATE_OUT *pgate = &l_gate[which_gate];
-		GATE_OUT_CFG *pcfg = &l_gate_cfg[which_gate];
+	unsigned int m = l_mask_cc;			// MB-ALIGN: only CC gates
+	GATE_OUT *pgate = l_gate;
+	GATE_OUT_CFG *pcfg = l_gate_cfg;
+	for(byte which_gate=0; m; ++which_gate, ++pgate, ++pcfg, m >>= 1) {
+		if(!(m & 1)) {
+			continue;
+		}
 		
 		// does this gate respond to CC?
 		if(pcfg->event.mode != GATE_MIDI_CC && 
@@ -374,22 +418,25 @@ void gate_midi_cc(byte chan, byte cc, byte value)
 // HANDLE EVENT FROM RAW MIDI CLOCK MESSAGE
 void gate_midi_clock(byte msg) {
 	byte which_gate;
+	unsigned int m;
 	GATE_OUT *pgate;
 	GATE_OUT_CFG *pcfg;
 	switch(msg) {
 	// CLOCK TICK
 	case MIDI_SYNCH_TICK: 
-		for(which_gate=0; which_gate<GATE_MAX; ++which_gate) {
-			pcfg = &l_gate_cfg[which_gate];			
+		m = l_mask_tick;		// MB-ALIGN: only clock tick gates
+		for(which_gate=0, pcfg=l_gate_cfg, pgate=l_gate; m; ++which_gate, ++pcfg, ++pgate, m >>= 1) {
+			if(!(m & 1)) {
+				continue;
+			}
 			//is this gate tied to clock ticks?
 			if((GATE_MIDI_CLOCK_TICK == pcfg->event.mode) || (GATE_MIDI_CLOCK_RUN_TICK == pcfg->event.mode)) {
 				// does it need the clock to be running?
 				if((GATE_MIDI_CLOCK_RUN_TICK == pcfg->event.mode) && !midi_clock_running) {
 					continue;
 				}
-				pgate = &l_gate[which_gate];			
 				if(!pgate->value) {
-					trigger(pgate, &l_gate_cfg[which_gate], which_gate, true, false);
+					trigger(pgate, pcfg, which_gate, true, false);
 				}
 				if(++pgate->value >= pcfg->clock.div) {
 					pgate->value = 0;
@@ -401,9 +448,7 @@ void gate_midi_clock(byte msg) {
 	case MIDI_SYNCH_START:		
 	case MIDI_SYNCH_CONTINUE:
 		midi_clock_running = 1;
-		for(which_gate=0; which_gate<GATE_MAX; ++which_gate) {
-			pcfg = &l_gate_cfg[which_gate];			
-			pgate = &l_gate[which_gate];						
+		for(which_gate=0, pcfg=l_gate_cfg, pgate=l_gate; which_gate<GATE_MAX; ++which_gate, ++pcfg, ++pgate) {	// MB-ALIGN
 			switch(pcfg->event.mode) {	
 			case GATE_MIDI_CLOCK_TICK:
 			case GATE_MIDI_CLOCK_RUN_TICK:
@@ -429,9 +474,7 @@ void gate_midi_clock(byte msg) {
 	// CLOCK STOP
 	case MIDI_SYNCH_STOP:
 		midi_clock_running = 0;
-		for(which_gate=0; which_gate<GATE_MAX; ++which_gate) {
-			pcfg = &l_gate_cfg[which_gate];			
-			pgate = &l_gate[which_gate];			
+		for(which_gate=0, pcfg=l_gate_cfg, pgate=l_gate; which_gate<GATE_MAX; ++which_gate, ++pcfg, ++pgate) {	// MB-ALIGN
 			switch(pcfg->event.mode) {				
 			case GATE_MIDI_CLOCK_RUN:
 				trigger(pgate, pcfg, which_gate, false, false);
@@ -449,11 +492,16 @@ void gate_midi_clock(byte msg) {
 ////////////////////////////////////////////////////////////
 // MANAGE GATE TIMEOUTS
 void gate_run() {
-	for(byte which_gate=0; which_gate<GATE_MAX; ++which_gate) {
-		GATE_OUT *pgate = &l_gate[which_gate];
+	unsigned int m = l_mask_count;		// MB-ALIGN: only gates with a running counter
+	GATE_OUT *pgate = l_gate;
+	GATE_OUT_CFG *pcfg = l_gate_cfg;
+	for(byte which_gate=0; m; ++which_gate, ++pgate, ++pcfg, m >>= 1) {
+		if(!(m & 1)) {
+			continue;
+		}
 		if(pgate->counter) {
 			if(!--pgate->counter) {
-				trigger(pgate, &l_gate_cfg[which_gate], which_gate, false, false);
+				trigger(pgate, pcfg, which_gate, false, false);
 			}
 		}
 	}
@@ -471,6 +519,8 @@ void gate_trigger(byte which_gate, byte trigger_enabled)
 ////////////////////////////////////////////////////////////
 // SET DEFAULT GATE STATE
 void gate_reset() {
+	gate_masks();			// MB-ALIGN
+	l_mask_count = 0;
 	for(byte which_gate=0; which_gate<GATE_MAX; ++which_gate) {
 		GATE_OUT_CFG *pcfg = &l_gate_cfg[which_gate];
 		GATE_OUT *pgate = &l_gate[which_gate];
@@ -507,7 +557,43 @@ void gate_init() {
 ////////////////////////////////////////////////////////////
 // CONFIGURE A GATE OUTPUT
 // return nonzero if any change was made
-byte gate_nrpn(byte which_gate, byte param_lo, byte value_hi, byte value_lo) {	
+static byte gate_nrpn_cfg(byte which_gate, byte param_lo, byte value_hi, byte value_lo);
+
+// MB-ALIGN: rebuild the event masks after every config change
+static void gate_masks(void) {
+	for(byte s=0; s<NUM_NOTE_STACKS; ++s) {
+		l_mask_stack[s] = 0;
+	}
+	l_mask_note = 0;
+	l_mask_cc = 0;
+	l_mask_tick = 0;
+	GATE_OUT_CFG *pcfg = l_gate_cfg;
+	for(byte g=0; g<GATE_MAX; ++g, ++pcfg) {
+		byte mode = pcfg->event.mode;
+		if(mode > GATE_NOTE_EVENT_BASE) {
+			if(pcfg->event.stack_id < NUM_NOTE_STACKS) {
+				l_mask_stack[pcfg->event.stack_id] |= l_bit[g];
+			}
+		}
+		else if(mode == GATE_MIDI_NOTE) {
+			l_mask_note |= l_bit[g];
+		}
+		else if(mode == GATE_MIDI_CC || mode == GATE_MIDI_CC_NEG) {
+			l_mask_cc |= l_bit[g];
+		}
+		else if(mode == GATE_MIDI_CLOCK_TICK || mode == GATE_MIDI_CLOCK_RUN_TICK) {
+			l_mask_tick |= l_bit[g];
+		}
+	}
+}
+
+byte gate_nrpn(byte which_gate, byte param_lo, byte value_hi, byte value_lo) {
+	byte r = gate_nrpn_cfg(which_gate, param_lo, value_hi, value_lo);
+	gate_masks();
+	return r;
+}
+
+static byte gate_nrpn_cfg(byte which_gate, byte param_lo, byte value_hi, byte value_lo) {	
 	if(which_gate >= GATE_MAX)
 		return 0;		
 	GATE_OUT_CFG *pcfg = &l_gate_cfg[which_gate];

@@ -114,7 +114,7 @@ static void cv_update(byte which, int value) {
 	if(l_cv[which].event.scale) {
 		long scale = (long)l_cv[which].event.scale - 64;
 		long ofs = (long)l_cv[which].event.ofs - 64;
-		value = (((long)value * (4096 + scale))/4096) + ofs;
+		value = (((long)value * (4096 + scale)) >> 12) + ofs;	// XC8 port: BoostC divides signed by 2^n as a shift
 	}
 	
 	if(value < 0) 
@@ -124,7 +124,9 @@ static void cv_update(byte which, int value) {
 		
 	// check the value has actually changed
 	if(value != l_dac[which]) {
+		INTCONbits.GIE = 0;	// MB-ALIGN: l_dac is read by the fire interrupt
 		l_dac[which] = value;
+		INTCONbits.GIE = 1;
 		g_cv_dac_pending = 1;
 	}
 }	
@@ -132,12 +134,51 @@ static void cv_update(byte which, int value) {
 ////////////////////////////////////////////////////////////
 // WRITE A NOTE VALUE TO A CV OUTPUT
 // pitch_bend units = MIDI note * 256
+// MB-ALIGN: exact floor(v / 3) for v >= 0 without a 32-bit divide
+// (invariant v = 3q + t; t shrinks about 4x per pass)
+static unsigned long udiv3(unsigned long t) {
+	unsigned long q = 0;
+	while(t >= 4) {
+		unsigned long a = t >> 2;
+		q += a;
+		t = a + (t & 3);
+	}
+	if(t == 3) {
+		++q;
+	}
+	return q;
+}
+
+// MB-ALIGN: 16-bit version of udiv3
+static unsigned int udiv3_16(unsigned int t) {
+	unsigned int q = 0;
+	while(t >= 4) {
+		unsigned int a = t >> 2;
+		q += a;
+		t = a + (t & 3);
+	}
+	if(t == 3) {
+		++q;
+	}
+	return q;
+}
+
 static void cv_write_note(byte which, long note, int pitch_bend, long dacs_per_oct) {
 	note <<= 8;
 	note += pitch_bend;
 	note *= dacs_per_oct;
-	note /= 12;	
-	note >>= 8;
+	// MB-ALIGN: same result as "note /= 12; note >>= 8;" without a 32-bit divide.
+	// For note >= 0: floor(floor(n/12)/256) = floor(n/3072) = floor((n>>10)/3)
+	if(note >= 0 && note < 0x4000000L) {
+		note = (long)udiv3_16((unsigned int)(note >> 10));
+	}
+	else if(note < 0) {
+		note = -(long)udiv3(((unsigned long)(-note)) >> 2);	// trunc toward zero
+		note >>= 8;
+	}
+	else {
+		note = 4095;	// cannot happen: |note| < 2^26 for any MIDI note, transpose and bend
+	}
 	cv_update(which, note);
 }
 
@@ -190,7 +231,7 @@ static void cv_write_note_hzvolt(byte which, long note, int pitch_bend) {
 		
 		It'll have to do for now...
 	*/
-	dac += (int)(((long)dac*244*pitch_bend)/0x100000L);
+	dac += (int)(((long)dac*244*pitch_bend) >> 20);	// XC8 port: BoostC shift semantics
 	
 	// transpose to the requested octave by 
 	// right shifting
@@ -239,18 +280,22 @@ static void cv_write_volts(byte which, byte value) {
 
 ////////////////////////////////////////////////////////////
 // COPY CURRENT OUTPUT VALUES TO TRANSMIT BUFFER FOR DAC
-void cv_dac_prepare() {	
+void cv_dac_prepare_from(volatile int *v) {	// MB-ALIGN: any set of 4 DAC values
 	g_i2c_tx_buf[0] = I2C_ADDRESS<<1;
-	g_i2c_tx_buf[1] = ((l_dac[1]>>8) & 0xF);
-	g_i2c_tx_buf[2] = (l_dac[1] & 0xFF);
-	g_i2c_tx_buf[3] = ((l_dac[3]>>8) & 0xF);
-	g_i2c_tx_buf[4] = (l_dac[3] & 0xFF);
-	g_i2c_tx_buf[5] = ((l_dac[2]>>8) & 0xF);
-	g_i2c_tx_buf[6] = (l_dac[2] & 0xFF);
-	g_i2c_tx_buf[7] = ((l_dac[0]>>8) & 0xF);
-	g_i2c_tx_buf[8] = (l_dac[0] & 0xFF);
+	g_i2c_tx_buf[1] = ((v[1]>>8) & 0xF);
+	g_i2c_tx_buf[2] = (v[1] & 0xFF);
+	g_i2c_tx_buf[3] = ((v[3]>>8) & 0xF);
+	g_i2c_tx_buf[4] = (v[3] & 0xFF);
+	g_i2c_tx_buf[5] = ((v[2]>>8) & 0xF);
+	g_i2c_tx_buf[6] = (v[2] & 0xFF);
+	g_i2c_tx_buf[7] = ((v[0]>>8) & 0xF);
+	g_i2c_tx_buf[8] = (v[0] & 0xFF);
 	g_i2c_tx_buf_len = 9;
 	g_i2c_tx_buf_index = 0;
+}
+
+void cv_dac_prepare() {
+	cv_dac_prepare_from(l_dac);
 }
 
 ////////////////////////////////////////////////////////////
@@ -261,8 +306,8 @@ void cv_event(byte event, byte stack_id) {
 	NOTE_STACK *pstack;
 	
 	// for each CV output
-	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv) {
-		CV_OUT *pcv = &l_cv[which_cv];
+	CV_OUT *pcv = l_cv;		// MB-ALIGN: pointer walk
+	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv, ++pcv) {
 		if(pcv->event.mode == CV_DISABLE)
 			continue;
 		
@@ -326,8 +371,8 @@ void cv_event(byte event, byte stack_id) {
 ////////////////////////////////////////////////////////////
 // HANDLE A MIDI CC
 void cv_midi_cc(byte chan, byte cc, byte value) {
-	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv) {
-		CV_OUT *pcv = &l_cv[which_cv];
+	CV_OUT *pcv = l_cv;		// MB-ALIGN: pointer walk
+	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv, ++pcv) {
 	
 		// is this CV output configured for CC?
 		if(pcv->event.mode != CV_MIDI_CC) {
@@ -349,8 +394,8 @@ void cv_midi_cc(byte chan, byte cc, byte value) {
 ////////////////////////////////////////////////////////////
 // HANDLE MIDI AFTERTOUCH
 void cv_midi_touch(byte chan, byte value) {
-	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv) {
-		CV_OUT *pcv = &l_cv[which_cv];
+	CV_OUT *pcv = l_cv;		// MB-ALIGN: pointer walk
+	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv, ++pcv) {
 		
 		// is this CV output configured for CC?
 		if(pcv->event.mode != CV_MIDI_TOUCH) {
@@ -369,8 +414,8 @@ void cv_midi_touch(byte chan, byte value) {
 // HANDLE PITCH BEND
 void cv_midi_bend(byte chan, int value)
 {
-	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv) {
-		CV_OUT *pcv = &l_cv[which_cv];
+	CV_OUT *pcv = l_cv;		// MB-ALIGN: pointer walk
+	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv, ++pcv) {
 		if(pcv->event.mode != CV_MIDI_BEND) {
 			continue;
 		}		
@@ -389,8 +434,8 @@ void cv_midi_bend(byte chan, int value)
 void cv_midi_bpm(long value) {
 	if(value & (long)0xFFFF0000)
 		value = 0xFFFF;
-	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv) {
-		CV_OUT *pcv = &l_cv[which_cv];
+	CV_OUT *pcv = l_cv;		// MB-ALIGN: pointer walk
+	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv, ++pcv) {
 		if(pcv->event.mode != CV_MIDI_BPM) {
 			continue;
 		}				
