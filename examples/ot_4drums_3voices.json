@@ -1,0 +1,95 @@
+{
+ "global": {
+  "channel": 10,
+  "trigger_ms": 10
+ },
+ "inputs": {
+  "1": {
+   "channel": 1,
+   "note_min": 0,
+   "note_max": 127,
+   "velocity_min": 1,
+   "bend_range": 2,
+   "priority": "last"
+  },
+  "2": {
+   "channel": 2,
+   "note_min": 0,
+   "note_max": 127,
+   "velocity_min": 1,
+   "bend_range": 2,
+   "priority": "last"
+  },
+  "3": {
+   "channel": 3,
+   "note_min": 0,
+   "note_max": 127,
+   "velocity_min": 1,
+   "bend_range": 2,
+   "priority": "last"
+  }
+ },
+ "cv": {
+  "A": {
+   "source": "input1",
+   "output": "note1"
+  },
+  "B": {
+   "source": "input2",
+   "output": "note1"
+  },
+  "C": {
+   "source": "input3",
+   "output": "note1"
+  },
+  "D": {
+   "source": "off"
+  }
+ },
+ "gates": {
+  "1": {
+   "source": "input1",
+   "event": "note1",
+   "trigger": "gate"
+  },
+  "2": {
+   "source": "input2",
+   "event": "note1",
+   "trigger": "gate"
+  },
+  "3": {
+   "source": "input3",
+   "event": "note1",
+   "trigger": "gate"
+  },
+  "4": {
+   "source": "clock",
+   "ticks": 6,
+   "trigger": 5
+  },
+  "5": {
+   "source": "note",
+   "note": 36,
+   "channel": 10,
+   "trigger": 10
+  },
+  "6": {
+   "source": "note",
+   "note": 38,
+   "channel": 10,
+   "trigger": 10
+  },
+  "7": {
+   "source": "note",
+   "note": 42,
+   "channel": 10,
+   "trigger": 10
+  },
+  "8": {
+   "source": "note",
+   "note": 46,
+   "channel": 10,
+   "trigger": 10
+  }
+ }
+}

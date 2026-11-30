@@ -265,8 +265,86 @@ def report(meta, loads, i2c_stops):
         print(f"\nDAC (MCP4728) I2C transfers seen: {len(i2c_stops)}")
 
 
+def parse_step(text):
+    """'@-10.4 90 3C 64 | @0 F8 99 24 64' -> [(offset_ms, [bytes]), ...]."""
+    groups, cur, off = [], [], 0.0
+    for tok in text.replace("|", " ").split():
+        if tok.startswith("@"):
+            if cur:
+                groups.append((off, cur))
+            cur, off = [], float(tok[1:])
+        else:
+            cur.append(int(tok, 16))
+    if cur:
+        groups.append((off, cur))
+    return groups
+
+
+def run_step(hexfile, patch, groups, repeats, seed, keep):
+    """Send the same step (groups of MIDI bytes at ms offsets, e.g. from
+    Octatrack micro timing) many times; time every gate's rising edge from
+    offset 0 = the sequencer step."""
+    ms = 1000 * CYC_PER_US
+    rnd = random.Random(seed)
+    ev = [("-patch", 20 * ms, patch or default_patch()), ("-start", 1500 * ms, [0xFA])]
+    step = [b for _, g in groups for b in g]
+    offs = []
+    i = 0
+    while i < len(step):  # note-offs for every note-on in the step
+        if step[i] & 0xF0 == 0x90 and i + 2 < len(step):
+            offs += [0x80 | (step[i] & 0x0F), step[i + 1], 0]
+            i += 3
+        else:
+            i += 1
+    starts = []
+    t = 1600 * ms
+    for k in range(repeats):
+        t += 125 * ms + rnd.randrange(0, 2 * ms)
+        starts.append(t)
+        for off, g in sorted(groups):
+            ev.append(("step", t + int(off * ms), g))
+        if offs:
+            ev.append(("-offs", t + 60 * ms, offs))
+    end = t + 100 * ms
+    work = keep or tempfile.mkdtemp(prefix="mbsim_")
+    os.makedirs(work, exist_ok=True)
+    script, _ = build_script(ev, end, "sim.log")
+    open(os.path.join(work, "sim.stc"), "w").write(script)
+    shutil.copy(hexfile, os.path.join(work, "fw.hex"))
+    subprocess.run(["gpsim", "-i", "-p", "p16f1825", "-c", "sim.stc", "fw.hex"], cwd=work,
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800)
+    loads, _ = gate_updates(parse_log(os.path.join(work, "sim.log")))
+    per_gate = {}
+    prev = 0
+    li = 0
+    for s in starts:
+        while li < len(loads) and loads[li][0] < s:
+            prev = loads[li][1]
+            li += 1
+        seen = set()
+        lo = s + int(min(o for o, _ in groups) * ms)
+        while li > 0 and loads[li - 1][0] >= lo:
+            li -= 1
+        prev = loads[li - 1][1] if li > 0 else 0
+        j = li
+        while j < len(loads) and loads[j][0] < s + 50 * ms:
+            w = loads[j][1]
+            for g, b in enumerate(GATE_BITS):
+                if g not in seen and (w & b) and not (prev & b):
+                    per_gate.setdefault(g + 1, []).append(us(loads[j][0] - s) / 1000)
+                    seen.add(g)
+            prev = w
+            j += 1
+    if not keep:
+        shutil.rmtree(work, ignore_errors=True)
+    return per_gate, len(step)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--step", help='one sequencer step as hex bytes, e.g. "F8 99 24 64 90 3C 64"; '
+                                    '"@-5.2 ..." sends the following bytes 5.2 ms early (micro timing)')
+    ap.add_argument("--repeats", type=int, default=40)
     ap.add_argument("--hex", required=True, help="firmware .hex (PIC16F1825)")
     ap.add_argument("--jitter", type=int, default=100, help="number of random-phase notes")
     ap.add_argument("--seed", type=int, default=1)
@@ -276,6 +354,14 @@ def main():
     ap.add_argument("--channel", type=int, default=1, help="MIDI channel 1-16 for note tests")
     a = ap.parse_args()
     patch = read_patch(a.patch) if a.patch else None
+    if a.step:
+        groups = parse_step(a.step)
+        per_gate, n = run_step(os.path.abspath(a.hex), patch, groups, a.repeats, a.seed, a.keep)
+        print(f"step = {n} bytes = {n * 0.32:.2f} ms on the wire; times relative to the step (@0):")
+        for g in sorted(per_gate, key=lambda g: statistics.mean(per_gate[g])):
+            v = per_gate[g]
+            print(f"  gate {g:2d}: {statistics.mean(v):5.2f} ms  (min {min(v):.2f}, max {max(v):.2f}, n={len(v)})")
+        return
     meta, loads, stops, work = run(os.path.abspath(a.hex), a.jitter, a.seed, a.keep,
                                    patch, a.note, a.channel)
     report(meta, loads, stops)
