@@ -47,7 +47,8 @@ python3 ../../tests/fwtest.py --ref mb420.hex --ref2 refB.hex --dut out/mb_align
 3. Send the file with 100 ms between messages (SysEx Librarian, or
    `tools/fwsyx.py send`).
 4. Success: the LEDs blink alternately. Power-cycle.
-5. **Resend your patch**, including `"align_hold_ms": 4.5`. The old stored
+5. **Resend your patch**, including `"align_hold_ms": 4.5`
+   (ready: `examples/ot_4drums_3voices_hold45.syx`). The old stored
    patch is ignored because its layout changed.
 
 **Rollback:** flash your `BETA_FIRMWARE_MutantBrain_v420.syx` the same way.
@@ -56,7 +57,6 @@ python3 ../../tests/fwtest.py --ref mb420.hex --ref2 refB.hex --dut out/mb_align
 
 Check these on hardware:
 - **Real DAC behaviour:** I2C acknowledgements and analog settling.
-- **The real Octatrack MIDI byte order within a step.**
 - **Your module's PCB revision:** it should match, because your official
   firmware is identical to CV.OCD's.
 
