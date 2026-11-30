@@ -19,3 +19,15 @@ MB-ALIGN hold 4.5
   F8 2A 64                   x 4  clock 4.53  hat 4.53   spread 0.00 ms
   F8 24 64 2A 64 90 3C 64    x 4  voice 4.53  clock 4.53  kick 4.53  hat 4.53   spread 0.00 ms
   all gates: 4.53 .. 4.54 ms after the step's first byte (wobble 0.01 ms)
+
+== jack-mix-26 remix (OCTATRACK_OCTAJACK26.bin, sha256 729ee0ea...6f1898) ==
+Unpacked: ELUP -> tools/build/bin_decode.py (checksum OK) -> ELEK section 3
+via the elektron-firmware-tool aPLib depacker -> 1162338-byte MAIN OS,
+run with tests/octa_order.py. Capture: tests/octa_steps_jackmix26.json.
+
+MIDI OUT vs stock 1.40C: 37/37 note bursts byte-identical, same order
+(F8 first, T1..T4), same running status, clock period 20.67..21.41 ms in both.
+USB MIDI / other modules do not change the DIN MIDI stream.
+
+Replay results (v4.20 / hold 3.4 / hold 4.5): identical to stock, above.
+  hold 4.5: all gates 4.53 .. 4.54 ms, wobble 0.01 ms (v4.20: 5.67 ms).
