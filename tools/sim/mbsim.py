@@ -124,8 +124,10 @@ def scenario(jitter_n, seed, patch=None, note=0x24, chan=1):
 def build_script(events, end_cycle, logname):
     edges = []
     meta = []
-    for label, c, data in events:
-        e, frames, _ = uart_edges(c, data)
+    busy_until = 0
+    for label, c, data in sorted(events, key=lambda e: e[1]):
+        c = max(c, busy_until)  # a real MIDI out sends one byte after another
+        e, frames, busy_until = uart_edges(c, data)
         edges += e
         meta.append((label, frames))
     edges.sort()
@@ -154,6 +156,7 @@ break c {end_cycle}
 log on {logname}
 log w lata
 log w ssp1con2
+log w ssp1buf
 run
 quit
 """
@@ -172,6 +175,35 @@ def parse_log(path):
                 val = int(parts[1], 16)
                 reg = parts[3].split("(")[0]
                 yield cyc, reg, val
+
+
+def dac_frames(log):
+    """MCP4728 fast-write frames -> list of (cycle, [chA, chB, chC, chD]) (12-bit)."""
+    out, cur = [], []
+    for cyc, reg, val in log:
+        if reg == "ssp1buf":
+            cur.append(val)
+        elif reg == "ssp1con2" and (val & 0x04):  # stop condition
+            if len(cur) == 9:
+                b = cur[1:]
+                out.append((cyc, [((b[2 * i] & 0x0F) << 8) | b[2 * i + 1] for i in range(4)]))
+            cur = []
+    return out
+
+
+def simulate(hexfile, events, end_cycle, keep=None):
+    """Run gpsim with timed MIDI events [(label, cycle, bytes)] -> (gate loads, dac frames)."""
+    work = keep or tempfile.mkdtemp(prefix="mbsim_")
+    os.makedirs(work, exist_ok=True)
+    script, _ = build_script(events, end_cycle, "sim.log")
+    open(os.path.join(work, "sim.stc"), "w").write(script)
+    shutil.copy(hexfile, os.path.join(work, "fw.hex"))
+    subprocess.run(["gpsim", "-i", "-p", "p16f1825", "-c", "sim.stc", "fw.hex"], cwd=work,
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3600)
+    log = list(parse_log(os.path.join(work, "sim.log")))
+    if not keep:
+        shutil.rmtree(work, ignore_errors=True)
+    return gate_updates(log)[0], dac_frames(log)
 
 
 def gate_updates(log):

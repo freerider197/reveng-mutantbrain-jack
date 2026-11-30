@@ -130,6 +130,11 @@ def read_syx(path):
 
 def encode(mem):
     app = {a: v for a, v in mem.items() if a < 0x8000}
+    # XC8/MPLAB X "double reset vector": MOVLP 0; GOTO 2; MOVLP hi; GOTO start.
+    # The bootloader keeps its own words 0-3, so collapse it (as HexToSyx does).
+    if app.get(0) == 0x3180 and app.get(1) == 0x2802:
+        app[0], app[1] = app.get(2, BLANK), app.get(3, BLANK)
+        print("reformatted XC8 double reset vector", file=sys.stderr)
     over = [a for a, v in app.items() if a >= BOOT_START and v != BLANK]
     if over:
         sys.exit(f"refusing: code at 0x{min(over):04X}+ overlaps the bootloader (app must end below 0x{BOOT_START:04X}); "

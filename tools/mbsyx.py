@@ -38,7 +38,7 @@ for i in range(4):
 PARAM = {0x01: "source", 0x02: "channel", 0x03: "note_min", 0x04: "note_max",
          0x05: "velocity_min", 0x07: "bend_range", 0x08: "priority",
          0x0B: "tick_offset", 0x0C: "duration", 0x0D: "threshold",
-         0x0E: "transpose", 0x0F: "volts", 0x10: "scheme",
+         0x0E: "transpose", 0x0F: "volts", 0x10: "scheme", 0x11: "slew_time", 0x20: "align_hold",
          0x62: "cal_scale", 0x63: "cal_offset", 0x64: "save"}
 
 PRIORITY = {"last": 0, "lowest": 1, "highest": 3, "cycle2": 6, "cycle3": 7,
@@ -118,6 +118,8 @@ def describe(o, p, h, l):
                 v += f" every {l or 6} ticks (24ppqn)"
     elif p == 0x01 and obj.startswith("input"):
         v = "(editor flag, ignored by firmware)"
+    elif p == 0x20:
+        v = f"{l / 10:.1f} ms (MB-ALIGN firmware)" if l else "off"
     elif p in (0x05, 0x07, 0x0B, 0x0D, 0x62, 0x63):
         v = str(l)
     return f"{obj:8s} {pn:12s} {v}"
@@ -139,6 +141,8 @@ def build_frames(cfg):
         F.append((0x01, 0x02) + chan_val(g["channel"]))
     if "trigger_ms" in g:
         F.append((0x01, 0x0C, 0x01, int(g["trigger_ms"])))
+    if "align_hold_ms" in g:  # MB-ALIGN firmware only: fire every output at step + hold
+        F.append((0x01, 0x20, 0x00, max(0, min(60, round(float(g["align_hold_ms"]) * 10)))))
 
     for name, c in cfg.get("inputs", {}).items():
         o = OBJ_BY_NAME["input" + str(name).replace("input", "")]
