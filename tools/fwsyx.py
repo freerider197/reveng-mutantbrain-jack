@@ -41,6 +41,9 @@ import time
 HDR = bytes([0xF0, 0x00, 0x7F, 0x12])
 WORDS_PER_MSG = 32
 BLANK = 0x3FFF
+# Config words are never sent over SysEx; on the unit they come from the
+# bootloader hex (MIDI-Bootloader rev5 / CV.OCD 5.3): INTOSC, WDT off, MCLR off, LVP off
+BOOT_CONFIG = {0x8007: 0xFFA4, 0x8008: 0xDEFF}
 BOOT_START = 0x1E20  # hotchk155 MIDI-Bootloader lives at 0x1E20-0x1FFF (+ words 0-3 redirected)
 
 
@@ -195,6 +198,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("info"); s.add_argument("syx")
     s = sub.add_parser("decode"); s.add_argument("syx"); s.add_argument("out")
+    s.add_argument("--no-config", action="store_true", help="don't add the bootloader's config words")
     s = sub.add_parser("encode"); s.add_argument("hex"); s.add_argument("out")
     s = sub.add_parser("verify"); s.add_argument("syx"); s.add_argument("hex")
     s = sub.add_parser("diff"); s.add_argument("a"); s.add_argument("b")
@@ -218,8 +222,11 @@ def main():
             print("problem:", p)
     elif a.cmd == "decode":
         w, _ = read_syx(a.syx)
-        write_hex(a.out, {k: v for k, v in w.items() if v != BLANK})
-        print(f"wrote {a.out}")
+        mem = {k: v for k, v in w.items() if v != BLANK}
+        if not a.no_config:
+            mem.update(BOOT_CONFIG)  # so the .hex runs in gpsim / on a programmer
+        write_hex(a.out, mem)
+        print(f"wrote {a.out}" + ("" if a.no_config else " (+ bootloader config words FFA4/DEFF)"))
     elif a.cmd == "encode":
         open(a.out, "wb").write(encode(read_hex(a.hex)))
         print(f"wrote {a.out}")

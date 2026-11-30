@@ -6,8 +6,9 @@ Sources: `cvocd.h`, `global.c`, `stack.c`, `cv.c`, `gate.c` in
 [hotchk155/cvocd.a](https://github.com/hotchk155/cvocd.a) (v5.3 source).
 
 **HIDDEN** means the firmware accepts the value but the official editor
-never sends it. Test these on your own unit first: the Mutant Brain firmware
-build may differ from CV.OCD v5.3.
+never sends it. Mutant Brain firmware **4.00 and 4.20 are byte-identical to
+CV.OCD 4.0 and 5.0** (see firmware.md). Everything here works on 4.20
+except where a later version is named.
 
 Tool: `tools/mbsyx.py` (build, decode and NRPN output).
 
@@ -49,7 +50,7 @@ Tool: `tools/mbsyx.py` (build, decode and NRPN output).
 | `03` / `04` | lowest / highest note | `00 nn` |
 | `05` | min velocity | `00 nn` |
 | `07` | pitch bend range | `00 nn` semitones (any 0–127) |
-| `08` | note priority | `00`=last, `01`=lowest, `03`=highest, `06`–`08`=cycle 2/3/4, `09`–`0b`=chord 2/3/4, **`0c`=paraphonic (HIDDEN)**, **`0d`=paraphonic, keep voicing on release (HIDDEN)** |
+| `08` | note priority | `00`=last, `01`=lowest, `03`=highest, `06`–`08`=cycle 2/3/4, `09`–`0b`=chord 2/3/4, **`0c`=paraphonic**, **`0d`=paraphonic, keep voicing on release**: only in CV.OCD **5.2+** firmware, NOT in Mutant Brain 4.00/4.20 |
 
 On a fresh unit an input listens on ch1 for note 0 only, so a "disabled"
 input does nothing.

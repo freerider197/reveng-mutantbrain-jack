@@ -36,7 +36,13 @@ busy (input omni, CV,     clock tick → gate        0.32 ms  0.80 ms    1.12 ms
                           note → input gate (+DAC) 0.96 ms  3.66 ms    4.62 ms
 ```
 
-Factory default patch (from the official Erica patch pack):
+**Your real firmware** (Mutant Brain 4.00/4.20, simulated):
+- built-in busy patch: note → gate **3.7–3.8 ms**, input gate 4.2 ms,
+  clock 1.0 ms
+- factory default patch: drum gate (ch10) **2.04 ms**, input gate 4.2 ms
+- CV.OCD 5.3 is about 0.1–0.4 ms slower (it has more features)
+
+Factory default patch on CV.OCD 5.3 (from the official Erica patch pack):
 - drum gates 5–12 (channel 10): **about 2.2 ms**
 - gates 1–4, which follow note inputs 1–4: **about 4.6 ms**
 

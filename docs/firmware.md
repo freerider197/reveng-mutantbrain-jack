@@ -11,9 +11,9 @@
 | UI | button on RC3, LEDs on RA2 / RC2 |
 | Compiler | SourceBoost **BoostC** (`firmware/cvocd.__c`: `Target=PIC16F1825`) |
 
-> Not yet confirmed on your unit. Open the module and read the chip. The
-> Erica Synths edition is a redesign ("slightly different hardware and
-> firmware", with no firmware updates).
+> **Confirmed for the Hexinverter edition:** its official firmware is
+> byte-identical to CV.OCD releases (see below). The Erica Synths edition is a
+> redesign ("slightly different hardware and firmware", with no updates).
 
 ## Firmware update SysEx format (decoded and verified)
 
@@ -48,7 +48,7 @@ delay between buffers.
 
 | Unit | Update mode | Your own firmware |
 |---|---|---|
-| Original Hexinverter | yes: hold the button at power-up; the top two LEDs light | Probably over MIDI, with this tool, **if** its bootloader uses the CV.OCD format. Check by running `fwsyx.py info` on an official Mutant Brain firmware `.syx`. |
+| Original Hexinverter | yes: hold the button at power-up; the top two LEDs light | **Yes, over MIDI.** Confirmed: the official files use the CV.OCD bootloader format. Any build that stays below 0x1E20 can be flashed. |
 | Erica Synths edition | no updates | Only with a PIC programmer (PICkit 4/5, MPLAB SNAP) on the ICSP pins. That erases the factory firmware, which you probably can't back up (code protection). |
 
 Recovery: the manual says an interrupted upload leaves update mode
@@ -122,30 +122,47 @@ Toolchain for rebuilding: see the toolchain section below.
 - **Converter source:** `hex2syx.exe` is [hotchk155/HexToSyx](https://github.com/hotchk155/HexToSyx).
   `0x12` is CV.OCD's product ID, and the tool lists no Mutant Brain ID.
 
-## Mutant Brain firmware (Hexinverter edition)
+## Mutant Brain firmware (Hexinverter edition): identical to CV.OCD
 
-- **Known versions:** 4.0 (Aug 2018, stock) and 4.2 (Sep 2018). 4.2 fixed
-  gates on specific notes triggering on the wrong note, and MTC/SPP not
-  being skipped.
-- **Likely the same build as CV.OCD:** CV.OCD rev 4.0 is from May 2018, and
-  revs 4.1 and 4.2 beta were archived on 10 Sep 2018. The fixes line up
-  too: CV.OCD has an "mtc fix" from Jun 2018. So Mutant Brain 4.x is very
-  likely the CV.OCD 4.x build. This is unconfirmed until we have the file.
-- **Where the file was:** www.hexinverter.net/mutant-brain/ (old
-  Squarespace site). Archived at
-  `http://web.archive.org/web/20200107052830/http://www.hexinverter.net:80/mutant-brain/`.
-  The cloud session can't reach the Wayback Machine; open it in a browser.
-- **Not on Erica's site:** it only has the Erica manual and a patch pack.
-  That pack contains the official **factory default patch**: inputs 1–4 on
-  channels 1–4 drive CV A–D and gates 1–4; gates 5–12 are drum notes
-  60, 62, 64, 65, 67, 69, 71, 72 on channel 10, with 15 ms triggers.
-- **Once you have the `.syx`:**
-  ```
-  python3 tools/fwsyx.py info mb_fw.syx         # header should be F0 00 7F 12
-  python3 tools/fwsyx.py decode mb_fw.syx mb.hex
-  python3 tools/fwsyx.py diff mb.hex vendor/cvocd.a/firmware/Release/Archive/cvocd_rev4.2beta.syx
-  python3 tools/sim/mbsim.py --hex mb.hex       # its real timing
-  ```
+Both official Mutant Brain firmware files are **byte-identical** (same
+SHA-256) to public CV.OCD releases:
+
+| Mutant Brain file | = CV.OCD file | sha256 (first 16) |
+|---|---|---|
+| `SHIPPING_FIRMWARE_MutantBrain_v400.syx` | `cvocd_rev4.0.syx` (= 3.1beta) | `3e821e201d9b0bf6` |
+| `BETA_FIRMWARE_MutantBrain_v420.syx` | `cvocd_rev4.2beta.syx` = `cvocd_rev5.0.syx` | `35773f48a55126cf` |
+
+What this means:
+- **Same everything.** Same bootloader, same `F0 00 7F 12` update format,
+  same pin mapping, and the DAC is at `0x60`. So use the **non-A6** CV.OCD
+  builds.
+- **Exact source of v4.20:** `vendor/cvocd.a/firmware/SourceImages/VERSION_5_RELEASE/`.
+- **Newer firmware for your unit:**
+
+  | Version | Date | What's new |
+  |---|---|---|
+  | CV.OCD 5.1 beta | Feb 2019 | – |
+  | CV.OCD 5.2 beta | Jun 2019 | paraphonic chord note |
+  | CV.OCD 5.3 | Feb 2026 | chord-mode rework, tested on hardware |
+  | XC8 port (`firmware_xc8/`, source only) | 2026 | CV slew and glide |
+
+  File for your unit: `vendor/cvocd.a/firmware/Release/Current/cvocd_rev5.3.syx`
+  (not `.A6`).
+- **v4.20 features:** calibration (`62`/`63`), save (`64`), 0–8 V ranges,
+  live NRPN control. Paraphonic note priority (`0c`/`0d`) needs 5.2 or
+  later.
+- **Upgrading doesn't speed things up.** Simulated, 5.3 is about 0.1–0.4 ms
+  *slower* than 4.x (see latency.md).
+- After any firmware change, **resend your patch**: newer firmware may
+  invalidate the stored one.
+
+Check any file:
+```
+python3 tools/fwsyx.py info fw.syx
+python3 tools/fwsyx.py diff fw.syx vendor/cvocd.a/firmware/Release/Archive/cvocd_rev5.0.syx
+python3 tools/fwsyx.py decode fw.syx fw.hex    # adds the bootloader's config words, so gpsim can run it
+python3 tools/sim/mbsim.py --hex fw.hex
+```
 
 ## Toolchain (to rebuild from source)
 
