@@ -25,3 +25,33 @@ of the format to write configurations via custom software.
 [hi-mb]: https://www.hexinverter.net/mutant-brain/
 [config-tool]: http://mutantbrainsurgery.hexinverter.net
 [user-manual]: https://www.hexinverter.net/s/hexinverter_MUTANT-BRAIN_usermanual_v100.pdf
+
+## toolkit (2026 update)
+
+The Mutant Brain is a licensed Eurorack adaptation of the open-source
+**CV.OCD** (Sixty Four Pixels, [hotchk155/cvocd.a](https://github.com/hotchk155/cvocd.a)):
+PIC16F1825 @ 16 MHz, MCP4728 DAC. Same SysEx header (`F0 00 7F 15`), same parameter IDs.
+
+| doc | what |
+|---|---|
+| [docs/parameters.md](docs/parameters.md) | every parameter from the firmware source, incl. hidden ones and live NRPN |
+| [docs/latency.md](docs/latency.md) | Octatrack → Mutant Brain → modular latency: budget, simulation, fixes, how to measure |
+| [docs/firmware.md](docs/firmware.md) | firmware update format, flashing, simulator, toolchain, tweaks |
+
+| tool | what |
+|---|---|
+| `tools/mbsyx.py` | build patches from JSON, decode `.syx`, export live NRPN as `.mid` |
+| `tools/fwsyx.py` | firmware `.syx` ⇄ `.hex`, verify, diff, binary tweaks, paced send |
+| `tools/sim/mbsim.py` | run the firmware in the gpsim simulator, measure MIDI→gate µs |
+| `tools/latency.py` | measure real latency from a stereo recording, get Octatrack micro-timing |
+| `tools/get_cvocd.sh` | fetch CV.OCD source + firmware into `vendor/` |
+
+Quick start:
+
+```
+sudo apt install gpsim            # Linux (simulator only needed for mbsim.py)
+tools/get_cvocd.sh
+python3 tools/mbsyx.py decode "maps/in1 default.syx"
+python3 tools/sim/mbsim.py --hex vendor/cvocd.a/firmware/Release/Current/cvocd_rev5.3.A6.hex
+python3 tools/latency.py selftest
+```
