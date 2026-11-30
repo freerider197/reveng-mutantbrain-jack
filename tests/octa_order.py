@@ -16,7 +16,9 @@ STEP_LOCKS.md, MIDI_SCENES.md):
 The emulated UART has no baud pacing, so this gives the firmware's exact byte
 ORDER per step; real cable timing is added later by tools/sim/mbsim.py.
 
-usage: octa_order.py OCTABAM_DIR [IMAGE]   -> prints the steps, writes octa_steps.json
+usage: octa_order.py OCTABAM_DIR [IMAGE] [--tracks TRACKS.json] [--out STEPS.json]
+  TRACKS.json: [[channel, note, [steps...]], ...] for MIDI T1, T2, ... (max 7; T8 stays empty)
+  default out: tests/octa_run/octa_steps.json
 """
 import json
 import pathlib
@@ -24,8 +26,16 @@ import shutil
 import subprocess
 import sys
 
-OB = pathlib.Path(sys.argv[1]).resolve()
-IMG = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else OB / "out/raw/section_3_MAIN_OS.bin"
+ARGS, OPT = [], {}
+_a = sys.argv[1:]
+while _a:
+    x = _a.pop(0)
+    if x.startswith("--"):
+        OPT[x[2:]] = _a.pop(0)
+    else:
+        ARGS.append(x)
+OB = pathlib.Path(ARGS[0]).resolve()
+IMG = pathlib.Path(ARGS[1]).resolve() if len(ARGS) > 1 else OB / "out/raw/section_3_MAIN_OS.bin"
 EMU = OB / "out/emu/ot_emu"
 CARD = OB / "out/rand-seq-tests/rig.img"
 OUT = pathlib.Path(__file__).resolve().parent / "octa_run"
@@ -41,6 +51,9 @@ TRACKS = [  # (channel, note, steps)
     (10, 42, [1, 3, 5, 7, 9, 11, 13, 15]),
     (1, 60, [1, 9]),
 ]
+if "tracks" in OPT:
+    TRACKS = [tuple(t) for t in json.load(open(OPT["tracks"]))]
+    assert len(TRACKS) <= 7, "T8 must stay empty (it is the selected track)"
 FR_MS = 16 / 44100 * 1000
 
 
@@ -96,7 +109,7 @@ def main():
     for f0, f1, bs in bursts[:40]:
         print(f"  {f0 * FR_MS:9.2f} ms  {' '.join(f'{b:02X}' for b in bs)}")
     json.dump([{"ms": round(f0 * FR_MS, 3), "bytes": bs} for f0, f1, bs in bursts],
-              open(OUT / "octa_steps.json", "w"), indent=0)
+              open(OPT.get("out", OUT / "octa_steps.json"), "w"), indent=0)
 
 
 if __name__ == "__main__":
