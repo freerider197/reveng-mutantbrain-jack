@@ -103,6 +103,60 @@ and non-commercial use is fine):
 
 Toolchain for rebuilding: see the toolchain section below.
 
-## Toolchain
+## Bootloader (source: [hotchk155/MIDI-Bootloader](https://github.com/hotchk155/MIDI-Bootloader), `PIC16F1825/`)
 
-See the section appended after research completes.
+- **Location:** 0x1E20–0x1FFF. It keeps its own reset vector and moves the
+  app's words 0–3 to 0x1E21. **App code must end below 0x1E20** (7712
+  words). `fwsyx.py encode` refuses anything that crosses that line.
+- **Entry:** hold the button (RC3) at power-up.
+- **No flow control:** writing a flash row stalls the CPU for a few ms, so
+  leave about 100 ms between messages.
+- **Stray bytes break the upload.** Only `FE` (active sensing) is ignored.
+  A MIDI clock `F8` from the Octatrack breaks the framing, so **disconnect
+  everything else from that MIDI line while flashing.**
+- **LEDs:** success = LED1 and LED2 blink alternately. Error = LED2 blinks
+  N times:
+  - 2 = bad header or end byte
+  - 3 = wrong sequence number
+  - 4 = tried to write into the bootloader
+- **Converter source:** `hex2syx.exe` is [hotchk155/HexToSyx](https://github.com/hotchk155/HexToSyx).
+  `0x12` is CV.OCD's product ID, and the tool lists no Mutant Brain ID.
+
+## Mutant Brain firmware (Hexinverter edition)
+
+- **Known versions:** 4.0 (Aug 2018, stock) and 4.2 (Sep 2018). 4.2 fixed
+  gates on specific notes triggering on the wrong note, and MTC/SPP not
+  being skipped.
+- **Likely the same build as CV.OCD:** CV.OCD rev 4.0 is from May 2018, and
+  revs 4.1 and 4.2 beta were archived on 10 Sep 2018. The fixes line up
+  too: CV.OCD has an "mtc fix" from Jun 2018. So Mutant Brain 4.x is very
+  likely the CV.OCD 4.x build. This is unconfirmed until we have the file.
+- **Where the file was:** www.hexinverter.net/mutant-brain/ (old
+  Squarespace site). Archived at
+  `http://web.archive.org/web/20200107052830/http://www.hexinverter.net:80/mutant-brain/`.
+  The cloud session can't reach the Wayback Machine; open it in a browser.
+- **Not on Erica's site:** it only has the Erica manual and a patch pack.
+  That pack contains the official **factory default patch**: inputs 1–4 on
+  channels 1–4 drive CV A–D and gates 1–4; gates 5–12 are drum notes
+  60, 62, 64, 65, 67, 69, 71, 72 on channel 10, with 15 ms triggers.
+- **Once you have the `.syx`:**
+  ```
+  python3 tools/fwsyx.py info mb_fw.syx         # header should be F0 00 7F 12
+  python3 tools/fwsyx.py decode mb_fw.syx mb.hex
+  python3 tools/fwsyx.py diff mb.hex vendor/cvocd.a/firmware/Release/Archive/cvocd_rev4.2beta.syx
+  python3 tools/sim/mbsim.py --hex mb.hex       # its real timing
+  ```
+
+## Toolchain (to rebuild from source)
+
+| Option | Status |
+|---|---|
+| **XC8 v4.00** (Microchip, free, all optimisations since 4.00; macOS, Linux, Windows) | **Best option.** hotchk155 ported CV.OCD to XC8 in Feb 2026: `vendor/cvocd.a/firmware_xc8/` (`-mcpu=16F1825 -O2`). It adds CV slew and glide (note priority 4 = glide). For the bootloader, add `-mrom=0-1E1F`. Code space is tight: about 7.5K of 7.7K words. |
+| BoostC 8.01 (SourceBoost, free since 2020) | Windows only (Wine untested). This is what the original releases were built with. |
+| SDCC 4.6.0 official build | Has PIC14 and `pic16f1825.h` (`--use-non-free`), but PIC support is unmaintained and the BoostC syntax would need porting. The Ubuntu package has no PIC support at all. |
+
+Workflow:
+1. Build with XC8 → `.hex`.
+2. `tools/sim/mbsim.py --hex` → check the timing.
+3. `tools/fwsyx.py encode` → `.syx`.
+4. Flash using the bootloader steps above.

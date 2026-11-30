@@ -36,6 +36,10 @@ busy (input omni, CV,     clock tick → gate        0.32 ms  0.80 ms    1.12 ms
                           note → input gate (+DAC) 0.96 ms  3.66 ms    4.62 ms
 ```
 
+Factory default patch (from the official Erica patch pack):
+- drum gates 5–12 (channel 10): **about 2.2 ms**
+- gates 1–4, which follow note inputs 1–4: **about 4.6 ms**
+
 **Why so slow?** The PIC16 has no hardware multiplier. On every MIDI
 message the firmware loops over all 12 gates and all 4 CVs, and each loop
 step calls a software 8-bit multiply (about 110 cycles) to index a config
