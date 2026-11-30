@@ -90,7 +90,9 @@ def main():
                 lab = f"g{g}" + (f"/CV{voices[g]}" if g in voices else "")
                 cells.append(f"{lab} {statistics.mean(v):.2f}{star}")
             print(f"  {key:40s} x{len(reps):2d}  " + "  ".join(cells))
+        ontime = sum(1 for v in offs if v <= min(offs) + 0.1)
         print(f"  ALL: {min(offs):.2f} .. {max(offs):.2f} ms  (wobble {max(offs) - min(offs):.2f} ms), "
+              f"mean {statistics.mean(offs):.2f} ms, on time {ontime}/{len(offs)} gate hits, "
               f"gates opened before their pitch was final: {late_cv}")
 
     print("\nfunction vs fixed reference (v4.20 + stuck-gate fix)")

@@ -107,3 +107,15 @@ function vs fixed reference (v4.20 + stuck-gate fix)
   [PASS] MB-ALIGN hold 5.2: same gate on/off sequence on all 12 gates (212 edges); same settled CV on 265 steps; stuck at end: none
 
 Chosen: hold 5.2 -> examples/jack_OctaPatchV11_hold52.syx
+
+== your patch, lower holds (both patterns, 173 gate hits) ==
+            mean delay    worst wobble   gates exactly together
+  v4.20     3.45-4.48 ms  8.53 ms         44/173 (25%)
+  hold 3.0  3.38-3.57 ms  2.66 ms        109/173 (63%)
+  hold 3.4  3.67-3.83 ms  2.27 ms        118/173 (68%)
+  hold 4.0  4.14-4.23 ms  1.66 ms        142/173 (82%)
+  hold 4.5  4.59-4.65 ms  1.32 ms        148/173 (86%)
+All holds: same gates and settled CVs as the fixed reference (PASS).
+Below hold 3.0, gate 2 ("any note on ch5", not linked to CV D in the patch)
+can open ~0.4 ms before CV D, as in v4.20. Linking it (gate 2 = input4 note1)
+would avoid that.
