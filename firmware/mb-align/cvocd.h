@@ -26,12 +26,7 @@
 // MACRO DEFS
 //
 
-#define true 1
-#define false 0
-
 // Pin definitions
-#define TRIS_A		0b11001000
-#define TRIS_C		0b11111011
 #define P_LED1		LATAbits.LATA2
 #define P_LED2		LATCbits.LATC2
 #define P_SRDAT1	LATAbits.LATA0
@@ -39,15 +34,16 @@
 #define P_SRCLK		LATAbits.LATA4
 #define P_SRLAT		LATAbits.LATA5
 #define P_SWITCH 	PORTCbits.RC3
-
+#define TRIS_A		0b11001000
+#define TRIS_C		0b11111011
 
 // constants
 #define CV_MAX		4					// number of cv outs
 #define GATE_MAX	12					// number of gate outs
 #define SZ_NOTE_STACK 5					// max notes in a single stack
 #define NUM_NOTE_STACKS 4				// number of stacks supported
+#define NO_NOTE_OUT 0xFF 				// special "no note" value
 #define I2C_TX_BUF_SZ 12				// size of i2c transmit buffer
-#define SLEW_STEP_PERIOD_MS 50
 
 // Defaults
 #define DEFAULT_GATE_NOTE 			60
@@ -124,24 +120,17 @@ enum {
 
 // Events from note stack
 enum {
-	EV_NOTE = 1,
-	EV_NOTE_A,
+	EV_NOTE_A = 1,
 	EV_NOTE_B,
 	EV_NOTE_C,
 	EV_NOTE_D,
-	EV_NO_NOTE,
 	EV_NO_NOTE_A,
 	EV_NO_NOTE_B,
 	EV_NO_NOTE_C,
 	EV_NO_NOTE_D,
-	//EV_NOTES_OFF,
-	//EV_NOTE_ON,
+	EV_NOTES_OFF,
+	EV_NOTE_ON,
 	EV_BEND
-};
-// event flags
-enum {	
-	EVF_NO_SLEW	= 0x01,	// ignore slew for this note
-	EVF_TB_GLIDE= 0x02	// 1/16th note slew, 1/32nd gate duration
 };
 
 // note stack note priority orders
@@ -149,7 +138,6 @@ enum {
 	PRIORITY_LAST			= 0,	// gives priority to newest note
 	PRIORITY_LOW			= 1,	// gives priority to lowest note
 	PRIORITY_HIGH			= 3,	// gives priority to highest note
-	PRIORITY_GLIDE			= 4,	
 
 	PRIORITY_CYCLE2			= 6,	// 2 note cycle
 	PRIORITY_CYCLE3			= 7,	// 3 note cycle
@@ -158,11 +146,8 @@ enum {
 	PRIORITY_CHORD2			= 9,	
 	PRIORITY_CHORD3			= 10,	
 	PRIORITY_CHORD4			= 11,	
-
-	PRIORITY_PARA			= 12,	// paraphonic mode
-	PRIORITY_PARA_RELEASE	= 13,	// paraphonic mode keeping voicing on release
 	
-	PRIORITY_MAX			= 14
+	PRIORITY_MAX			= 12
 };
 
 enum {
@@ -214,8 +199,6 @@ enum {
 	NRPNL_TRANSPOSE		= 14,
 	NRPNL_VOLTS			= 15,
 	NRPNL_PITCH_SCHEME  = 16,
-	NRPNL_CV_SLEW_TIME	= 17,
-	NRPNL_ALIGN_HOLD	= 32,	// MB-ALIGN: global, step-aligned output hold in 0.1 ms (0 = off)
 	NRPNL_CAL_SCALE  	= 98,
 	NRPNL_CAL_OFS  		= 99,
 	NRPNL_SAVE			= 100
@@ -243,7 +226,6 @@ enum {
 	NRPVH_SRC_MIDISTOP		= 25,
 	NRPVH_SRC_MIDISTARTSTOP	= 26,
 
-	NRPVH_SRC_BPM			= 30,
 	NRPVH_SRC_TESTVOLTAGE	= 127,
 	
 	NRPVH_CHAN_SPECIFIC		= 0,
@@ -262,66 +244,58 @@ enum {
 
 // Parameter Value Low Byte
 enum {
-	NRPVL_SRC_NOTE				= 0,
+	NRPVL_SRC_NO_NOTES			= 0,
 	NRPVL_SRC_NOTE1				= 1,
 	NRPVL_SRC_NOTE2				= 2,
 	NRPVL_SRC_NOTE3				= 3,
 	NRPVL_SRC_NOTE4				= 4,
-	//NRPVL_SRC_ANY_NOTES			= 5,
-
-	NRPVL_SRC_LEGATO			= 10,
-	NRPVL_SRC_LEGATO1			= 11,
-	NRPVL_SRC_LEGATO2			= 12,
-	NRPVL_SRC_LEGATO3			= 13,
-	NRPVL_SRC_LEGATO4			= 14,
+	NRPVL_SRC_ANY_NOTES			= 5,
 
 	NRPVL_SRC_VEL				= 20,
-	NRPVL_SRC_VEL1				= 21,
-	NRPVL_SRC_VEL2				= 22,
-	NRPVL_SRC_VEL3				= 23,
-	NRPVL_SRC_VEL4				= 24,
 	//NRPVL_SRC_AFTERTOUCH		= 22
 };
 
 //
 // TYPE DEFS
 //
-typedef unsigned char 	byte;
-typedef unsigned int 	PERIOD_2US;	// period of time in 2us units
-#define PERIOD_2US_MAX	(~((PERIOD_2US)0))
-#define PERIOD_2US_PER_MS	500
-#define PERIOD_2US_DEFAULT_PP24 ((PERIOD_2US)10417) // At 120BPM
-#define TB_GLIDE_PP24	6
-#define TB_GATE_PP24	4
+typedef unsigned char byte;
+#include <stdbool.h>	// XC8 port: BoostC has true/false built in
 
 // global config
 typedef struct {
 	byte chan;
 	byte gate_duration;
-	byte align_hold;	// MB-ALIGN: 0.1 ms units, 0 = off
 } GLOBAL_CFG;
 
+// note stack config
+typedef struct {
+	byte chan;			// midi channel
+	byte note_min;		// lowest note
+	byte note_max;		// highest note
+	byte vel_min;		// minimum velocity threshold
+	byte bend_range;	// pitch bend range (+/- semitones)
+	byte priority;		// how notes are prioritised when assigned to outputs
+} NOTE_STACK_CFG;
 
+// note stack state
+typedef struct {
+	byte note[SZ_NOTE_STACK];	// the notes held in the stack
+	char count;					// number of held notes
+	byte out[4];				// the stack output notes
+	long bend;					// pitch bend
+	byte vel;					// note velocity	
+	byte index;					// index for note cycling
+} NOTE_STACK;
 
 //
 // GLOBAL DATA DECLARATIONS
 //
-extern PERIOD_2US g_pp24_period;
-extern byte g_led_1_timeout;
+extern byte g_led_1_timeout;	// XC8 port: match definition
 extern byte g_led_2_timeout;
 extern GLOBAL_CFG g_global;
-
-// MB-ALIGN: step-aligned output timing (time unit = 4 us, 16 bit, wraps every 262 ms)
-#define ALIGN_HOLD_MAX		60		// 6.0 ms
-extern unsigned int g_hold4;		// hold in 4 us units (0 = feature off)
-extern unsigned int g_msg_due;		// output time for the message being processed
-extern byte g_msg_hold;				// 1 while a message with a due time is processed
-unsigned int now4(void);
-byte align_extra_ms(void);
-void align_set_hold(byte hold_01ms);
-//extern NOTE_STACK g_stack[NUM_NOTE_STACKS];
-//extern NOTE_STACK_CFG g_stack_cfg[NUM_NOTE_STACKS];
-extern volatile byte g_cv_dac_pending;
+extern NOTE_STACK g_stack[NUM_NOTE_STACKS];
+extern NOTE_STACK_CFG g_stack_cfg[NUM_NOTE_STACKS];
+extern volatile byte g_cv_dac_pending;	// XC8 port: match definition
 extern volatile byte g_i2c_tx_buf[I2C_TX_BUF_SZ];
 extern volatile byte g_i2c_tx_buf_index;
 extern volatile byte g_i2c_tx_buf_len;
@@ -339,11 +313,11 @@ extern volatile byte g_sr_data_pending;
 // EXPORTED FUNCTIONS FROM MAIN FILE
 void i2c_send(byte data);
 void i2c_begin_write(byte address);
-void i2c_end(void);
+void i2c_end();
 void nrpn(byte param_hi, byte param_lo, byte value_hi, byte value_lo);
 
 // EXPORTED FUNCTIONS FROM GLOBAL MODULE
-void global_init(void);
+void global_init();
 byte global_nrpn(byte param_lo, byte value_hi, byte value_lo);
 byte *global_storage(int *len);
 
@@ -352,40 +326,39 @@ void stack_midi_note(byte chan, byte note, byte vel);
 void stack_midi_bend(byte chan, int bend);
 void stack_midi_aftertouch(byte chan, byte value);
 byte stack_nrpn(byte which_stack, byte param_lo, byte value_hi, byte value_lo);
-void stack_init(void);
-void stack_reset(void);
+void stack_init();
+void stack_reset();
 byte *stack_storage(int *len);
 
 // PUBLIC FUNCTIONS FROM GATES MODULE
-void gate_note_event(byte event, byte stack_id, byte flags);
+void gate_event(byte event, byte stack_id);
 void gate_midi_note(byte chan, byte note, byte vel);
 void gate_midi_cc(byte chan, byte cc, byte value);
 void gate_midi_clock(byte msg);
-void gate_run(void);
-void gate_init(void);
-void gate_reset(void);
+void gate_run();
+void gate_init();
+void gate_reset();
 void gate_trigger(byte which_gate, byte trigger_enabled);
 byte gate_nrpn(byte which_gate, byte param_lo, byte value_hi, byte value_lo);
-void gate_update(void);
-void gate_write(void);
+void gate_update();
+void gate_write();
 byte *gate_storage(int *len);
 
 // PUBLIC FUNCTIONS FROM CV MODULE
-void cv_note_event(byte event, byte stack_id, byte midi_note, byte midi_vel, int midi_pb, byte flags);
+void cv_event(byte event, byte stack_id);
 void cv_midi_cc(byte chan, byte cc, byte value);
 void cv_midi_touch(byte chan, byte value);
 void cv_midi_bend(byte chan, int bend);
-void cv_midi_tempo(void);
-void cv_run(void);
-void cv_init(void); 
-void cv_reset(void);
+//void cv_midi_bpm(long value);
+void cv_init(); 
+void cv_reset();
 byte cv_nrpn(byte which_cv, byte param_lo, byte value_hi, byte value_lo);
-void cv_dac_prepare(void);
+void cv_dac_prepare();
 byte *cv_storage(int *len);
 
 // STORAGE
-void storage_read_patch(void);
-void storage_write_patch(void);
+void storage_read_patch();
+void storage_write_patch();
 
 //
 // END

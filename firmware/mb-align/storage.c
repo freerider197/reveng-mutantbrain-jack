@@ -25,9 +25,6 @@
 //
 // HEADER FILES
 //
-//#include <system.h>
-//#include <rand.h>
-//#include <eeprom.h>
 #include <xc.h>
 #include "cvocd.h"
 
@@ -35,21 +32,18 @@
 // LOCAL DATA
 //
 
-#define MAGIC_COOKIE 0xB1	// MB-ALIGN: new layout, old stored patches are ignored
+#define MAGIC_COOKIE 0xA9
 
 //
 // LOCAL FUNCTIONS
 //
-
-//extern void eeprom_write(unsigned char addr, unsigned char value);
-//extern unsigned char eeprom_read(unsigned char addr);
 
 ////////////////////////////////////////////////////
 // SAVE DATA TO EEPROM
 static void storage_write(byte *data, int len, int* addr)
 {
 	while(len > 0) {
-		eeprom_write((byte)*addr, *data);
+		eeprom_write(*addr, *data);
 		++(*addr);
 		++data;
 		--len;
@@ -61,7 +55,7 @@ static void storage_write(byte *data, int len, int* addr)
 static void storage_read(byte *data, int len, int* addr)
 {
 	while(len > 0) {
-		*data = eeprom_read((byte)*addr);
+		*data = eeprom_read(*addr);
 		++(*addr);
 		++data;
 		--len;
@@ -94,7 +88,6 @@ void storage_read_patch()
 	storage_read(stack_storage(&len), len, &storage_ofs);
 	storage_read(cv_storage(&len), len, &storage_ofs);
 	storage_read(gate_storage(&len), len, &storage_ofs);
-	align_set_hold(g_global.align_hold);	// MB-ALIGN: rebuild derived hold time
 }
 
 //

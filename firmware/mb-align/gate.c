@@ -23,7 +23,6 @@
 //////////////////////////////////////////////////////////////
 
 // INCLUDE FILES
-//#include <system.h>
 #include <xc.h>
 #include "cvocd.h"
 
@@ -69,18 +68,12 @@ enum {
 	
 	// respond to events from a note stack
 	GATE_NOTE_EVENT_BASE		= 128,
-	GATE_NOTE,							// when any note on is received
-	//GATE_NOTES_OFF,						// when no notes are pressed		
-	GATE_NOTE_A,							// when note out A is playing
-	GATE_NOTE_B,							// when note out B is playing
-	GATE_NOTE_C,							// when note out C is playing
-	GATE_NOTE_D,								// when note out D is playing
-
-	GATE_LEGATO,						
-	GATE_LEGATO_A,							
-	GATE_LEGATO_B,							
-	GATE_LEGATO_C,							
-	GATE_LEGATO_D							
+	GATE_NOTE_ON,								// when any note on is received
+	GATE_NOTES_OFF,								// when no notes are pressed		
+	GATE_NOTE_GATEA,							// when note out A is playing
+	GATE_NOTE_GATEB,							// when note out B is playing
+	GATE_NOTE_GATEC,							// when note out C is playing
+	GATE_NOTE_GATED								// when note out D is playing
 	
 };
 
@@ -88,7 +81,7 @@ enum {
 // STRUCT DEFS 
 //
 typedef struct {
-	unsigned int counter;		
+	byte counter;		
 	byte value;
 } GATE_OUT;
 
@@ -97,7 +90,7 @@ typedef struct {
 	byte mode;			// type of trigger - GATE_xxx enum
 	byte flags;		
 	byte duration;		// gate pulse duration in ms (or 0 for "as long as active")
-	byte stack_id;		// index of the note stack
+	byte stack_id;	// index of the note stack
 } T_GATE_EVENT;
 
 // Structure to hold mapping of a raw MIDI note to a gate
@@ -157,7 +150,7 @@ static GATE_OUT l_gate[GATE_MAX];
 
 ////////////////////////////////////////////////////////////
 // TRIGGER OR UNTRIGGER A GATE
-static void trigger(GATE_OUT *pgate, GATE_OUT_CFG *pcfg, byte which_gate, byte trigger_enabled, byte sync, byte flags)
+static void trigger(GATE_OUT *pgate, GATE_OUT_CFG *pcfg, byte which_gate, byte trigger_enabled, byte sync)
 {	
 	// get appropriate shift register bit
 	unsigned int gate_bit = 0;
@@ -205,10 +198,7 @@ static void trigger(GATE_OUT *pgate, GATE_OUT_CFG *pcfg, byte which_gate, byte t
 			}
 		}
 		// set duration counter
-		if(flags & EVF_TB_GLIDE) {
-			pgate->counter = g_pp24_period * TB_GATE_PP24;
-		}
-		else if(GATE_DUR_GLOBAL == pcfg->event.duration) {
+		if(GATE_DUR_GLOBAL == pcfg->event.duration) {
 			pgate->counter = g_global.gate_duration;
 		}
 		else {
@@ -218,15 +208,13 @@ static void trigger(GATE_OUT *pgate, GATE_OUT_CFG *pcfg, byte which_gate, byte t
 		// compensate for immediate decrement 
 		if(pgate->counter) {
 			++pgate->counter;
-			pgate->counter += align_extra_ms();	// MB-ALIGN: count from the held fire time
 		}
 	}
 	// trigger OFF - no worries about synchronisation
 	else
 	{
-		g_sync_sr_data &= ~gate_bit; // cancel any deferred trigger
 		if(g_sr_data & gate_bit) {
-			g_sr_data &= ~gate_bit;			
+			g_sr_data &= ~gate_bit;
 			g_sr_data_pending = 1;	
 		}
 		pgate->counter = 0;
@@ -241,7 +229,7 @@ static void trigger(GATE_OUT *pgate, GATE_OUT_CFG *pcfg, byte which_gate, byte t
 
 ////////////////////////////////////////////////////////////
 // HANDLE EVENT FROM A NOTE STACK
-void gate_note_event(byte event, byte stack_id, byte flags)
+void gate_event(byte event, byte stack_id)
 {
 
 	// iterate thru gate outputs
@@ -254,87 +242,59 @@ void gate_note_event(byte event, byte stack_id, byte flags)
 		if(pcfg->event.stack_id != stack_id)
 			continue;
 			
-		switch(event) {
-			case EV_NOTE:
-			case EV_NOTE_A:
-			case EV_NOTE_B:
-			case EV_NOTE_C:
-			case EV_NOTE_D:
-				if(pcfg->event.mode == (event - EV_NOTE + GATE_NOTE)) {
-					trigger(pgate, pcfg, which_gate, true, true, flags);
-				}
-				else if(pcfg->event.mode == (event - EV_NOTE + GATE_LEGATO)) {
-					trigger(pgate, pcfg, which_gate, true, true, flags);
-				}
-				break;
-			case EV_NO_NOTE:
-			case EV_NO_NOTE_A:
-			case EV_NO_NOTE_B:
-			case EV_NO_NOTE_C:
-			case EV_NO_NOTE_D:
-				if(pcfg->event.mode == (event - EV_NO_NOTE)) {
-					trigger(pgate, pcfg, which_gate, false, false, flags);
-				}
-				else if(pcfg->event.mode == (event - EV_NO_NOTE + GATE_LEGATO)) {
-					trigger(pgate, pcfg, which_gate, false, false, flags);
-				}
-		}
-	}
-			
-/*
 		// check the mode of this gate against the event. only modes
 		// which watch note stacks are matched
 		switch(pcfg->event.mode) {
 			case GATE_NOTE_ON: // Any note on/changed
 				if(EV_NOTE_ON == event) {
-					trigger(pgate, pcfg, which_gate, true, true, dur_override);
+					trigger(pgate, pcfg, which_gate, true, true);
 				}
 				else if(EV_NOTES_OFF == event) {
-					trigger(pgate, pcfg, which_gate, false, false, dur_override);
+					trigger(pgate, pcfg, which_gate, false, false);
 				}
 				break;
-			case GATE_NOTE_ANY: // All notes off
+			case GATE_NOTES_OFF: // All notes off
 				if(EV_NOTES_OFF == event) {
-					trigger(pgate, pcfg, which_gate, true, true, dur_override);
+					trigger(pgate, pcfg, which_gate, true, true);
 				}
 				else if(EV_NOTE_ON == event) {
-					trigger(pgate, pcfg, which_gate, false, false, dur_override);
+					trigger(pgate, pcfg, which_gate, false, false);
 				}
 				break;
-			case GATE_NOTE_A: // Note present at output A
+			case GATE_NOTE_GATEA: // Note present at output A
 				if(event == EV_NOTE_A) {
-					trigger(pgate, pcfg, which_gate, true, true, dur_override);
+					trigger(pgate, pcfg, which_gate, true, true);
 				}
 				else if(event == EV_NO_NOTE_A) {
-					trigger(pgate, pcfg, which_gate, false, false, dur_override);
+					trigger(pgate, pcfg, which_gate, false, false);
 				}
 				break;
-			case GATE_NOTE_B: // Note present at output B
+			case GATE_NOTE_GATEB: // Note present at output B
 				if(event == EV_NOTE_B) {
-					trigger(pgate, pcfg, which_gate, true, true, dur_override);
+					trigger(pgate, pcfg, which_gate, true, true);
 				}
 				else if(event == EV_NO_NOTE_B) {
-					trigger(pgate, pcfg, which_gate, false, false, dur_override);
+					trigger(pgate, pcfg, which_gate, false, false);
 				}
 				break;
-			case GATE_NOTE_C: // Note present at output C
+			case GATE_NOTE_GATEC: // Note present at output C
 				if(event == EV_NOTE_C) {
-					trigger(pgate, pcfg, which_gate, true, true, dur_override);
+					trigger(pgate, pcfg, which_gate, true, true);
 				}
 				else if(event == EV_NO_NOTE_C) {
-					trigger(pgate, pcfg, which_gate, false, false, dur_override);
+					trigger(pgate, pcfg, which_gate, false, false);
 				}
 				break;
-			case GATE_NOTE_D: // Note present at output D
+			case GATE_NOTE_GATED: // Note present at output D
 				if(event == EV_NOTE_D) {
-					trigger(pgate, pcfg, which_gate, true, true, dur_override);
+					trigger(pgate, pcfg, which_gate, true, true);
 				}
 				else if(event == EV_NO_NOTE_D) {
-					trigger(pgate, pcfg, which_gate, false, false, dur_override);
+					trigger(pgate, pcfg, which_gate, false, false);
 				}
 				break;
 		}
-	}*/
+	}
 }
 
 ////////////////////////////////////////////////////////////
@@ -362,7 +322,7 @@ void gate_midi_note(byte chan, byte note, byte vel)
 		}		
 		
 		// trigger (for note on) or untrigger (for note off)
-		trigger(pgate, pcfg, which_gate, !!vel, false, 0);
+		trigger(pgate, pcfg, which_gate, !!vel, false);
 	}			
 }
 
@@ -395,7 +355,7 @@ void gate_midi_cc(byte chan, byte cc, byte value)
 				pgate->value == NO_VALUE)) {
 			
 			// trigger gate
-			trigger(pgate, pcfg, which_gate, !(pcfg->event.mode == GATE_MIDI_CC_NEG), false, 0);
+			trigger(pgate, pcfg, which_gate, !(pcfg->event.mode == GATE_MIDI_CC_NEG), false);
 			pgate->value = value;		
 		}
 		// has the value just gone below threshold?
@@ -404,7 +364,7 @@ void gate_midi_cc(byte chan, byte cc, byte value)
 				pgate->value == NO_VALUE)) {
 			
 			// untrigger gate
-			trigger(pgate, pcfg, which_gate, (pcfg->event.mode == GATE_MIDI_CC_NEG), false, 0);
+			trigger(pgate, pcfg, which_gate, (pcfg->event.mode == GATE_MIDI_CC_NEG), false);
 			pgate->value = value;		
 		}
 	}			
@@ -429,7 +389,7 @@ void gate_midi_clock(byte msg) {
 				}
 				pgate = &l_gate[which_gate];			
 				if(!pgate->value) {
-					trigger(pgate, &l_gate_cfg[which_gate], which_gate, true, false, 0);
+					trigger(pgate, &l_gate_cfg[which_gate], which_gate, true, false);
 				}
 				if(++pgate->value >= pcfg->clock.div) {
 					pgate->value = 0;
@@ -458,10 +418,10 @@ void gate_midi_clock(byte msg) {
 			case GATE_MIDI_CLOCK_STARTSTOP:
 			case GATE_MIDI_CLOCK_RUN:
 			//case GATE_MIDI_CLOCK_STARTCONT:
-				trigger(pgate, pcfg, which_gate, true, false, 0);
+				trigger(pgate, pcfg, which_gate, true, false);
 				break;
 			case GATE_MIDI_CLOCK_STOP:
-				trigger(pgate, pcfg, which_gate, false, false, 0);
+				trigger(pgate, pcfg, which_gate, false, false);
 				break;
 			}
 		}
@@ -474,11 +434,11 @@ void gate_midi_clock(byte msg) {
 			pgate = &l_gate[which_gate];			
 			switch(pcfg->event.mode) {				
 			case GATE_MIDI_CLOCK_RUN:
-				trigger(pgate, pcfg, which_gate, false, false, 0);
+				trigger(pgate, pcfg, which_gate, false, false);
 				break;
 			case GATE_MIDI_CLOCK_STOP:
 			case GATE_MIDI_CLOCK_STARTSTOP:
-				trigger(pgate, pcfg, which_gate, true, false, 0);
+				trigger(pgate, pcfg, which_gate, true, false);
 				break;
 			}
 		}
@@ -493,7 +453,7 @@ void gate_run() {
 		GATE_OUT *pgate = &l_gate[which_gate];
 		if(pgate->counter) {
 			if(!--pgate->counter) {
-				trigger(pgate, &l_gate_cfg[which_gate], which_gate, false, false, 0);
+				trigger(pgate, &l_gate_cfg[which_gate], which_gate, false, false);
 			}
 		}
 	}
@@ -501,12 +461,12 @@ void gate_run() {
 
 ////////////////////////////////////////////////////////////
 // TRIGGER A GATE DIRECTLY (testing)
-//void gate_trigger(byte which_gate, byte trigger_enabled)
-//{
-//	if(which_gate < GATE_MAX) {
-//		trigger(&l_gate[which_gate], &l_gate_cfg[which_gate], which_gate, trigger_enabled, false);
-//	}
-//}
+void gate_trigger(byte which_gate, byte trigger_enabled)
+{
+	if(which_gate < GATE_MAX) {
+		trigger(&l_gate[which_gate], &l_gate_cfg[which_gate], which_gate, trigger_enabled, false);
+	}
+}
 
 ////////////////////////////////////////////////////////////
 // SET DEFAULT GATE STATE
@@ -524,7 +484,7 @@ void gate_reset() {
 				pgate->value = NO_VALUE;
 				break;
 		}
-		trigger(pgate, pcfg, which_gate, false, false, 0);
+		trigger(pgate, pcfg, which_gate, false, false);
 	}
 }
 	
@@ -540,6 +500,7 @@ void gate_init() {
 		pcfg->event.flags = 0;
 		pcfg->event.duration = DEFAULT_GATE_DURATION;
 	}	
+	gate_reset();
 }
 
 
@@ -577,26 +538,18 @@ byte gate_nrpn(byte which_gate, byte param_lo, byte value_hi, byte value_lo) {
 			pcfg->event.flags = 0;
 			// NOTE STACK EVENT
 			switch(value_lo) {
-			case NRPVL_SRC_NOTE:// NOTE GATES
-			case NRPVL_SRC_NOTE1:
+			case NRPVL_SRC_NOTE1:// NOTE GATES
 			case NRPVL_SRC_NOTE2:
 			case NRPVL_SRC_NOTE3:
 			case NRPVL_SRC_NOTE4:
-				pcfg->event.mode = value_lo - NRPVL_SRC_NOTE + GATE_NOTE;
+				pcfg->event.mode = GATE_NOTE_GATEA + (value_lo - NRPVL_SRC_NOTE1);
 				return 1;
-			case NRPVL_SRC_LEGATO:
-			case NRPVL_SRC_LEGATO1:
-			case NRPVL_SRC_LEGATO2:
-			case NRPVL_SRC_LEGATO3:
-			case NRPVL_SRC_LEGATO4:
-				pcfg->event.mode = value_lo - NRPVL_SRC_LEGATO + GATE_LEGATO;
+			case NRPVL_SRC_NO_NOTES: // ALL NOTES OFF
+				pcfg->event.mode = GATE_NOTES_OFF;
 				return 1;
-			//case NRPVL_SRC_NO_NOTES: // ALL NOTES OFF
-			//	pcfg->event.mode = GATE_NOTES_OFF;
-			//	return 1;
-			//case NRPVL_SRC_ANY_NOTES: // ANY NOTE ON
-			//	pcfg->event.mode = GATE_NOTE_ANY;
-			//	return 1;
+			case NRPVL_SRC_ANY_NOTES: // ANY NOTE ON
+				pcfg->event.mode = GATE_NOTE_ON;
+				return 1;
 			default: 
 				break;
 			}

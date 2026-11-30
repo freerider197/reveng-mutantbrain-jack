@@ -17,41 +17,28 @@
 //
 //////////////////////////////////////////////////////////////
 
-// PIC16F1825 Configuration Bit Settings
-
-// 'C' source line config statements
-
-// CONFIG1
-#pragma config FOSC = INTOSC    // Oscillator Selection (INTOSC oscillator: I/O function on CLKIN pin)
-#pragma config WDTE = OFF       // Watchdog Timer Enable (WDT disabled)
-#pragma config PWRTE = OFF      // Power-up Timer Enable (PWRT disabled)
-#pragma config MCLRE = OFF      // MCLR Pin Function Select (MCLR/VPP pin function is digital input)
-#pragma config CP = OFF         // Flash Program Memory Code Protection (Program memory code protection is disabled)
-#pragma config CPD = OFF        // Data Memory Code Protection (Data memory code protection is disabled)
-#pragma config BOREN = ON       // Brown-out Reset Enable (Brown-out Reset enabled)
-#pragma config CLKOUTEN = OFF   // Clock Out Enable (CLKOUT function is disabled. I/O or oscillator function on the CLKOUT pin)
-#pragma config IESO = ON        // Internal/External Switchover (Internal/External Switchover mode is enabled)
-#pragma config FCMEN = ON       // Fail-Safe Clock Monitor Enable (Fail-Safe Clock Monitor is enabled)
-
-// CONFIG2
-#pragma config WRT = OFF        // Flash Memory Self-Write Protection (Write protection off)
-#pragma config PLLEN = OFF      // PLL Enable (4x PLL disabled)
-#pragma config STVREN = ON      // Stack Overflow/Underflow Reset Enable (Stack Overflow or Underflow will cause a Reset)
-#pragma config BORV = LO        // Brown-out Reset Voltage Selection (Brown-out Reset Voltage (Vbor), low trip point selected.)
-#pragma config LVP = OFF        // Low-Voltage Programming Enable (High-voltage on MCLR/VPP must be used for programming)
-
-// #pragma config statements should precede project file includes.
-// Use project enums instead of #define for ON and OFF.
-
-#define _XTAL_FREQ 16000000
-#include <xc.h>
-#include "cvocd.h"
-
 //////////////////////////////////////////////////////////////
 //
 // MAIN MODULE
 //
 //////////////////////////////////////////////////////////////
+
+//
+// HEADER FILES
+//
+#include <xc.h>
+#include "cvocd.h"
+
+
+// PIC CONFIG BITS
+// - RESET INPUT DISABLED
+// - WATCHDOG TIMER OFF
+// - INTERNAL OSC
+// XC8 port (same config words as the bootloader: CONFIG1=0xFFA4, CONFIG2=0xDEFF)
+#pragma config FOSC = INTOSC, WDTE = OFF, PWRTE = OFF, MCLRE = OFF, CP = OFF, CPD = OFF
+#pragma config BOREN = ON, CLKOUTEN = OFF, IESO = ON, FCMEN = ON
+#pragma config WRT = OFF, PLLEN = OFF, STVREN = ON, BORV = LO, LVP = OFF
+#define _XTAL_FREQ 16000000
 
 //
 // TYPES
@@ -81,23 +68,6 @@ volatile byte rx_buffer[SZ_RXBUFFER];	// the MIDI receive buffer
 volatile byte rx_head = 0;				// buffer data insertion index
 volatile byte rx_tail = 0;				// buffer data retrieval index
 
-// MB-ALIGN: burst (= sequencer step) time stamps
-#define BURST_GAP4			250		// idle > 1.0 ms starts a new burst
-#define DAC_LEAD4			150		// start DAC transfer 0.6 ms before the due time
-#define WIRE_BYTE4			80		// 0.32 ms: due is measured from the START of the first byte
-volatile byte rx_burst[SZ_RXBUFFER];	// burst id of each buffered byte
-volatile unsigned int g_t4 = 0;			// 4 us time base (advanced by Timer0 ISR)
-volatile byte g_rx_idle_ms = 255;		// ms since last MIDI byte (saturating)
-volatile unsigned int g_last_rx4 = 0;
-volatile byte g_burst_id = 0;
-volatile unsigned int g_burst_t0[8];
-byte g_msg_burst = 0;
-unsigned int g_hold4 = 0;
-unsigned int g_msg_due = 0;
-byte g_msg_hold = 0;
-static unsigned int g_pend_due = 0;
-static byte g_pend_valid = 0;
-
 // State flags used while receiving MIDI data
 byte midi_status = 0;					// current MIDI message status (running status)
 byte midi_num_params = 0;				// number of parameters needed by current MIDI message
@@ -109,7 +79,7 @@ byte sysex_state = SYSEX_NONE;			// whether we are currently inside a sysex bloc
 // Timer related stuff
 #define TIMER_0_INIT_SCALAR		5		// Timer 0 initialiser to overlow at 1ms intervals
 volatile byte ms_tick = 0;				// once per millisecond tick flag used to synchronise stuff
-volatile PERIOD_2US last_pp24_period;
+//volatile int millis = 0;				// millisecond counter
 
 byte nrpn_hi = 0;						// value of last NRPN param high byte			
 byte nrpn_lo = 0;						// value of last NRPN param low byte
@@ -132,11 +102,9 @@ volatile byte g_i2c_tx_buf_len = 0;			// total number of bytes in buffer
 byte g_led_1_timeout = 0;					// ms after which LED1 is turned off
 byte g_led_2_timeout = 0;					// ms after which LED1 is turned off
 
-PERIOD_2US g_pp24_period;
-
 ////////////////////////////////////////////////////////////
 // INTERRUPT SERVICE ROUTINE
-void __interrupt() ISR()
+void __interrupt() isr(void)
 {
 	/////////////////////////////////////////////////////
 	// TIMER0 OVERFLOW
@@ -145,66 +113,36 @@ void __interrupt() ISR()
 	{
 		TMR0 = TIMER_0_INIT_SCALAR;
 		ms_tick = 1;
-		g_t4 += 250;						// MB-ALIGN
-		if(g_rx_idle_ms != 255) {
-			++g_rx_idle_ms;
-		}
-        INTCONbits.TMR0IF = 0;
+//		++millis;
+		INTCONbits.TMR0IF = 0;		
 	}		
-
-	/////////////////////////////////////////////////////
-	// TIMER1 OVERFLOW
-	if(PIR1bits.TMR1IF) {
-		T1CONbits.TMR1ON = 0;			// stop the timer
-		last_pp24_period = 0;			// remember we timed out
-		TMR1 = 0;						// reset the timer
-		PIR1bits.TMR1IF = 0;			// clear interrupt
-	}
-
+	
 	/////////////////////////////////////////////////////
 	// UART RECEIVE
 	if(PIR1bits.RCIF)
 	{	
 		byte b = RCREG;
-		// MB-ALIGN: time stamp; a gap starts a new burst
-		byte tm = TMR0;
-		unsigned int t = g_t4 + (byte)(tm - TIMER_0_INIT_SCALAR);
-		if(INTCONbits.TMR0IF && tm < 128) {
-			t += 250;	// timer 0 wrapped but its interrupt is not serviced yet
-		}
-		if(g_rx_idle_ms > 1 || (unsigned int)(t - g_last_rx4) > BURST_GAP4) {
-			g_burst_id = (g_burst_id + 1) & 7;
-			g_burst_t0[g_burst_id] = t;
-		}
-		g_last_rx4 = t;
-		g_rx_idle_ms = 0;
 		byte next_head = (rx_head + 1)&SZ_RXBUFFER_MASK;
 		if(next_head != rx_tail) {
 			rx_buffer[rx_head] = b;
-			rx_burst[rx_head] = g_burst_id;
 			rx_head = next_head;
 		}
-		if(b == MIDI_SYNCH_TICK) {
-			T1CONbits.TMR1ON = 0;	// stop timer 1
-			last_pp24_period = TMR1;	// capture timer 1 value
-			TMR1 = 0;				// reset timer
-			T1CONbits.TMR1ON = 1;	// start timer 1 again
-		}
 		LED_1_PULSE(LED_PULSE_MIDI_IN);
+		PIR1bits.RCIF = 0;
 	}
 
 	/////////////////////////////////////////////////////
 	// I2C INTERRUPT
 	if(PIR1bits.SSP1IF) 
 	{
-        PIR1bits.SSP1IF = 0;
+		PIR1bits.SSP1IF = 0;
 		if(g_i2c_tx_buf_index < g_i2c_tx_buf_len) {
 			// send next data byte
 			SSP1BUF = g_i2c_tx_buf[g_i2c_tx_buf_index++];
 		}
 		else if(g_i2c_tx_buf_index == g_i2c_tx_buf_len) {
 			++g_i2c_tx_buf_index;			
-            SSP1CON2bits.PEN = 1; // send stop condition
+			SSP1CON2bits.PEN = 1; // send stop condition
 		}
 		else {			
 			// check if there is any synchronised gate data (This mechanism is designed to trigger
@@ -216,7 +154,7 @@ void __interrupt() ISR()
 				g_sync_sr_data_pending = 0;		
 				g_sr_data_pending = 1;			// but we do need to load the new info to shift regs
 			}			
-            PIE1bits.SSP1IE = 0; // we're done - disable the I2C interrupt
+			PIE1bits.SSP1IE = 0; // we're done - disable the I2C interrupt
 		}
 	}
 }
@@ -224,19 +162,21 @@ void __interrupt() ISR()
 ////////////////////////////////////////////////////////////
 // I2C MASTER INIT
 static void i2c_init() {
+	// disable output drivers on i2c pins
+	TRISCbits.TRISC0 = 1;
+	TRISCbits.TRISC1 = 1;
 	
-    TRISCbits.TRISC0 = 1;		// } disable output drivers on i2c pins
-    TRISCbits.TRISC1 = 1;		// } 
+	//SSP1CON1bits.WCOL = 
+	//SSP1CON1bits.SSPOV = 
+	SSP1CON1bits.SSPEN = 1; // Enable synchronous serial port
+	SSP1CON1bits.CKP = 1; // Enable SCL
+	SSP1CON1bits.SSPM3 = 1; // }
+	SSP1CON1bits.SSPM2 = 0; // }
+	SSP1CON1bits.SSPM1 = 0; // }
+	SSP1CON1bits.SSPM0 = 0; // } I2C Master with clock = Fosc/(4(SSPxADD+1))
 	
-    SSP1CON1bits.SSPEN = 1;  	// Enable synchronous serial port
-    SSP1CON1bits.CKP = 1;		// Enable clock
-    SSP1CON1bits.SSPM3 = 1;		// }
-    SSP1CON1bits.SSPM2 = 0; 	// }
-    SSP1CON1bits.SSPM1 = 0; 	// }
-    SSP1CON1bits.SSPM0 = 0; 	// } I2C Master with clock = Fosc/(4(SSPxADD+1))
-
-    SSP1STATbits.SMP = 1;		// slew rate control disabled	
-    SSP1ADD = 19; 				// 100kHz baud rate
+	SSP1STATbits.SMP = 1;	// slew rate disabled	
+	SSP1ADD = 19;	// 100kHz baud rate
 }
 
 ////////////////////////////////////////////////////////////
@@ -251,25 +191,25 @@ void i2c_send(byte data) {
 // I2C START WRITE MESSAGE TO A SLAVE
 void i2c_begin_write(byte address) {
 	PIR1bits.SSP1IF = 0; // clear SSP1IF
-    SSP1CON2bits.SEN = 1; // signal start condition
+	SSP1CON2bits.SEN = 1; // signal start condition
 	while(!PIR1bits.SSP1IF); // wait for it to complete
-	i2c_send((byte)(address<<1)); // address + WRITE(0) bit
+	i2c_send(address<<1); // address + WRITE(0) bit
 }
 
 ////////////////////////////////////////////////////////////
 // I2C FINISH MESSAGE
 void i2c_end() {
 	PIR1bits.SSP1IF = 0; // clear SSP1IF
-    SSP1CON2bits.PEN = 1; // signal stop condition
+	SSP1CON2bits.PEN = 1; // signal stop condition
 	while(!PIR1bits.SSP1IF); // wait for it to complete
 }
 
 ////////////////////////////////////////////////////////////
 // I2C ASYNC SEND
 void i2c_send_async() {
-	PIR1bits.SSP1IF = 0; // clear interrupt fired flag
+	PIR1bits.SSP1IF = 0; // clear interrupt flag
 	PIE1bits.SSP1IE = 1; // enable the interrupt
-    SSP1CON2bits.SEN = 1; // signal start condition					
+	SSP1CON2bits.SEN = 1; // signal start condition					
 }
 
 ////////////////////////////////////////////////////////////
@@ -280,59 +220,45 @@ void timer_init() {
 	// 	prescaled 1/16 = 250kHz
 	// 	rollover at 250 = 1kHz
 	// 	1ms per rollover	
-    OPTION_REGbits.TMR0CS = 0; 	// timer 0 driven from instruction cycle clock
-    OPTION_REGbits.PSA = 0;		// timer 0 is prescaled
-    OPTION_REGbits.PS2 = 0; 	// }
-    OPTION_REGbits.PS1 = 1; 	// }
-    OPTION_REGbits.PS0 = 1; 	// } 1/16 prescaler    
-    INTCONbits.T0IE = 1;		// enable timer 0 interrrupt
-    INTCONbits.T0IF = 0;		// clear interrupt fired flag
-
-	// Configure timer 1 (times tempo)
-	// 	timer 0 runs at 4MHz
-	// 	prescaled 1/8 = 500kHz (2us per tick)
-	// 	131ms per rollover (approx 24pp tick period at 19bpm)	
-	// T1CONbits.TMR1CS0 = 0; // 7	} clock source is Fosc/4
-	// T1CONbits.TMR1CS1 = 0; // 6 } 
-	// T1CONbits.T1CKPS1 = 1; // 5 } 1:8 prescale
-	// T1CONbits.T1CKPS0 = 1; // 4 }
-	// T1CONbits.T1OSCEN = 0; // 3 32kHz oscillator disabled
-	// T1CONbits.nT1SYNC = 1; // 2 do not synchronise ext input
-	// T1CONbits.TMR1ON = 1;  // 0 enable the timer
-	T1CON = 0b00000101;
-	PIE1bits.TMR1IE = 1;		// enable timer 1 interrrupt
-	PIR1bits.TMR1IF = 0;		// clear interrupt fired flag
+	OPTION_REGbits.TMR0CS = 0; // timer 0 driven from instruction cycle clock
+	OPTION_REGbits.PSA = 0; // timer 0 is prescaled
+	OPTION_REGbits.PS2 = 0; // }
+	OPTION_REGbits.PS1 = 1; // } 1/16 prescaler
+	OPTION_REGbits.PS0 = 1; // }
+	INTCONbits.TMR0IE = 1; 	  // enabled timer 0 interrrupt
+	INTCONbits.TMR0IF = 0;     // clear interrupt fired flag
 }
 
 ////////////////////////////////////////////////////////////
 // INITIALISE SERIAL PORT FOR MIDI
 void uart_init()
 {
-    PIR1bits.TXIF = 0;		//TXIF 		
-    PIR1bits.RCIF = 0;		//RCIF
+	PIR1bits.TXIF = 0;		//TXIF 		
+	PIR1bits.RCIF = 0;		//RCIF
 	
-    PIE1bits.TXIE = 0;		//TXIE 		no tx interrupt
-    PIE1bits.RCIE = 1;		//RCIE 		enable rx interrupt
+	PIE1bits.TXIE = 0;		//TXIE 		no interrupts
+	PIE1bits.RCIE = 1;		//RCIE 		enable
 	
-    BAUDCONbits.SCKP = 0; 	// SCKP		synchronous bit polarity 
-    BAUDCONbits.BRG16 = 1;	// BRG16	enable 16 bit brg
-    BAUDCONbits.WUE = 0;	// WUE		wake up enable off
-    BAUDCONbits.ABDEN = 0;	// ABDEN	auto baud detect
+	BAUDCONbits.SCKP = 0;	// SCKP		synchronous bit polarity 
+	BAUDCONbits.BRG16 = 1;	// BRG16	enable 16 bit brg
+	BAUDCONbits.WUE = 0;	// WUE		wake up enable off
+	BAUDCONbits.ABDEN = 0;	// ABDEN	auto baud detect
 		
-    TXSTAbits.TX9 = 0;		// TX9		8 bit transmission
-    TXSTAbits.TXEN = 0;		// TXEN		transmit enable
-    TXSTAbits.SYNC = 0;		// SYNC		async mode
-    TXSTAbits.SENDB = 0;	// SENDB	break character
-    TXSTAbits.BRGH = 0;		// BRGH		high baudrate 
-    TXSTAbits.TX9D = 0;		// TX9D		bit 9
+	TXSTAbits.TX9 = 0;	// TX9		8 bit transmission
+	TXSTAbits.TXEN = 0;	// TXEN		transmit enable
+	TXSTAbits.SYNC = 0;	// SYNC		async mode
+	TXSTAbits.SENDB = 0;	// SEDNB	break character
+	TXSTAbits.BRGH = 0;	// BRGH		high baudrate 
+	TXSTAbits.TX9D = 0;	// TX9D		bit 9
 
-    RCSTAbits.SPEN = 1;		// SPEN 	serial port enable
-    RCSTAbits.RX9 = 0;		// RX9 		8 bit operation
-    RCSTAbits.SREN = 1;		// SREN 	enable receiver
-    RCSTAbits.CREN = 1;		// CREN 	continuous receive enable
+	RCSTAbits.SPEN = 1;	// SPEN 	serial port enable
+	RCSTAbits.RX9 = 0;	// RX9 		8 bit operation
+	RCSTAbits.SREN = 1;	// SREN 	enable receiver
+	RCSTAbits.CREN = 1;	// CREN 	continuous receive enable
 		
-    SPBRGH = 0;				// brg high byte
-    SPBRG = 31;				// brg low byte (31250)		
+	SPBRGH = 0;		// brg high byte
+	SPBRG = 31;		// brg low byte (31250)	
+	
 }
 
 ////////////////////////////////////////////////////////////
@@ -354,72 +280,9 @@ void sr_write(unsigned int nmask) {
 }
 
 ////////////////////////////////////////////////////////////
-// MB-ALIGN: 4 us time base
-unsigned int now4(void) {
-	unsigned int t;
-	byte tm;
-	INTCONbits.GIE = 0;
-	tm = TMR0;
-	t = g_t4 + (byte)(tm - TIMER_0_INIT_SCALAR);
-	if(INTCONbits.TMR0IF && tm < 128) {
-		t += 250;
-	}
-	INTCONbits.GIE = 1;
-	return t;
-}
-
-void align_set_hold(byte hold_01ms) {
-	if(hold_01ms > ALIGN_HOLD_MAX) {
-		hold_01ms = ALIGN_HOLD_MAX;
-	}
-	g_global.align_hold = hold_01ms;
-	g_hold4 = (unsigned int)hold_01ms * 25;
-}
-
-// extra whole ms a trigger must last because its output is held until due
-byte align_extra_ms(void) {
-	if(!g_msg_hold) {
-		return 0;
-	}
-	int d = (int)(g_msg_due - now4());
-	if(d <= 0) {
-		return 0;
-	}
-	return (byte)((unsigned int)d >> 8) + 1;	// /256 ~ /250 4us units per ms
-}
-
-// write held outputs when their time has come
-static void align_service(void) {
-	if(!g_pend_valid) {
-		return;
-	}
-	unsigned int t = now4();
-	if(!PIE1bits.SSP1IE && g_cv_dac_pending && (int)(t - (unsigned int)(g_pend_due - DAC_LEAD4)) >= 0) {
-		cv_dac_prepare();
-		i2c_send_async();
-		g_cv_dac_pending = 0;
-	}
-	if((int)(t - g_pend_due) >= 0) {
-		if(g_sr_retrigs) {
-			sr_write(g_sr_retrigs);
-			g_sr_retrigs = 0;
-		}
-		if(g_sr_data_pending) {
-			g_sr_data_pending = 0;
-			sr_write(0);
-		}
-		if(!g_cv_dac_pending && !PIE1bits.SSP1IE && !g_sync_sr_data_pending && !g_sr_data_pending && !g_sr_retrigs) {
-			g_pend_valid = 0;
-		}
-	}
-}
-
-////////////////////////////////////////////////////////////
 // RESET STATES
 void all_reset()
 {
-	g_pp24_period = 0;
-
 	gate_reset();
 	cv_reset();
 	stack_reset();
@@ -436,8 +299,8 @@ byte midi_in()
 		// usart buffer overrun error?
 		if(RCSTAbits.OERR)
 		{
-            RCSTAbits.CREN = 0;
-            RCSTAbits.CREN = 1;
+			RCSTAbits.CREN = 0;
+			RCSTAbits.CREN = 1;
 		}
 		
 		// check for empty receive buffer
@@ -446,7 +309,6 @@ byte midi_in()
 		
 		// read the character out of buffer
 		byte ch = rx_buffer[rx_tail];
-		g_msg_burst = rx_burst[rx_tail];	// MB-ALIGN
 		++rx_tail;
 		rx_tail&=SZ_RXBUFFER_MASK;
 
@@ -480,9 +342,12 @@ byte midi_in()
 				case SYSEX_NONE: // we weren't even in sysex mode!					
 					break;			
 				case SYSEX_PARAMH:	// the state we'd expect to end in
-					P_LED1 = 1; 			
-                    P_LED2 = 1; 
-                    __delay_ms(1000);
+					P_LED1 = 1; 
+					P_LED2 = 1; 
+					__delay_ms(250); 
+					__delay_ms(250); 
+					__delay_ms(250); 
+					__delay_ms(250); 
 					P_LED1 = 0; 
 					P_LED2 = 0; 
 					storage_write_patch();	// store to EEPROM 
@@ -492,9 +357,9 @@ byte midi_in()
 					P_LED1 = 0; 
 					for(char i=0; i<10; ++i) {
 						P_LED2 = 1; 
-                        __delay_ms(100);
+						__delay_ms(100);
 						P_LED2 = 0; 
-                        __delay_ms(100);
+						__delay_ms(100);
 					}
 					all_reset();
 					break;
@@ -619,20 +484,21 @@ void nrpn(byte param_hi, byte param_lo, byte value_hi, byte value_lo) {
 
 ////////////////////////////////////////////////////////////
 // MAIN
-int main()
+void main()
 { 		
 	// osc control / 16MHz / internal
-    OSCCON = 0b01111010;
+	OSCCON = 0b01111010;
 
-    TRISA = TRIS_A;
-    TRISC = TRIS_C;
-    ANSELA = 0b00000000;
-    ANSELC = 0b00000000;
-    PORTA = 0b00000000;
-    PORTC = 0b00000000;
+	TRISA 	= TRIS_A;              	
+    TRISC 	= TRIS_C;   	
+	ANSELA 	= 0b00000000;
+	ANSELC 	= 0b00000000;
+	PORTA 	= 0b00000000;
+	PORTC 	= 0b00000000;
 
-    INTCONbits.GIE = 1;		// GIE	enable interrupts
-    INTCONbits.PEIE = 1;	// PEIE	enable interrupts
+	// enable interrupts	
+	INTCONbits.GIE = 1; //GIE
+	INTCONbits.PEIE = 1; //PEIE
 
 	g_cv_dac_pending = 0;
 	nrpn_hi = 0;
@@ -660,7 +526,7 @@ int main()
 
 	// App loop
 	int bend;
-	byte slew_step_timeout = 0;
+	long tick_time = 0; // milliseconds between ticks x 256
 	for(;;)
 	{	
 		// once per millisecond tick event
@@ -699,41 +565,10 @@ int main()
 			else {
 				button_press = 0;
 			}
-
-
-			if(last_pp24_period && last_pp24_period != g_pp24_period) {
-				g_pp24_period = last_pp24_period;
-				cv_midi_tempo();				
-			}
-
-			if(!slew_step_timeout) { // process CV slewing
-				cv_run();
-				slew_step_timeout = SLEW_STEP_PERIOD_MS-1;
-			}
-			else {
-				--slew_step_timeout;
-			}
 		}
 		
 		// poll for incoming MIDI data
 		byte msg = midi_in();		
-		// MB-ALIGN: every output caused by this message is due at
-		// (start of the first byte of its burst) + hold
-		g_msg_hold = 0;
-		if(msg && g_hold4) {
-			unsigned int due = g_burst_t0[g_msg_burst] + g_hold4 - WIRE_BYTE4;
-			unsigned int t = now4();
-			if((int)(due - t) > (int)g_hold4) {
-				due = t;	// stale stamp (time base wrapped): fire at once
-			}
-			if(g_pend_valid && due != g_pend_due) {
-				while(g_pend_valid) {	// older burst still held: let it fire first
-					align_service();
-				}
-			}
-			g_msg_due = due;
-			g_msg_hold = 1;
-		}
 		switch(msg & 0xF0) {
 		// REALTIME MESSAGE
 		case 0xF0:
@@ -741,6 +576,10 @@ int main()
 			case MIDI_SYNCH_TICK:
 				if(!midi_ticks) {
 					LED_2_PULSE(LED_PULSE_MIDI_BEAT);				
+//					if(millis>0) {		
+//						cv_midi_bpm(((long)256*60000)/millis);					
+//						millis = 0;
+//					}
 				}
 				if(++midi_ticks>=24) {
 					midi_ticks = 0;
@@ -806,17 +645,7 @@ int main()
 			break;
 		}
 				
-		// MB-ALIGN: held output path
-		if(g_hold4) {
-			if(!g_pend_valid && (g_cv_dac_pending || g_sr_retrigs || g_sr_data_pending || g_sync_sr_data_pending)) {
-				g_pend_valid = 1;
-				g_pend_due = g_msg_hold ? g_msg_due : now4();
-			}
-			align_service();
-			continue;
-		}
 		// check if there is any CV data to send out and no i2c transmit in progress
-		//if(!pie1.3 && g_cv_dac_pending) {
 		if(!PIE1bits.SSP1IE && g_cv_dac_pending) {
 			cv_dac_prepare(); 
 			i2c_send_async();

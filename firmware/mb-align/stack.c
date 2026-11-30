@@ -7,7 +7,7 @@
 //   /////   ///     //     //////   /////  //////
 //
 // CV.OCD MIDI-TO-CV CONVERTER
-// hotchk155/2019
+// hotchk155/2016
 // Sixty Four Pixels Limited
 //
 // This work is distibuted under terms of Creative Commons 
@@ -29,37 +29,6 @@
 #include <string.h>
 #include "cvocd.h"
 
-//
-// DEFS
-//
-
-typedef unsigned int NOTE_VEL;
-
-// note stack config
-typedef struct {
-	byte chan;			// midi channel
-	byte note_min;		// lowest note
-	byte note_max;		// highest note
-	byte vel_min;		// minimum velocity threshold
-	byte bend_range;	// pitch bend range (+/- semitones)
-	byte priority;		// how notes are prioritised when assigned to outputs
-} NOTE_STACK_CFG;
-
-// note stack state
-typedef struct {
-	NOTE_VEL note[SZ_NOTE_STACK];	// the notes held in the stack
-	char count;						// number of held notes
-	NOTE_VEL out[4];				// the stack output notes (velocity in top 8 bits)
-	int bend;						// pitch bend
-//	byte vel;						// note velocity	
-	byte index;						// index for note cycling
-} NOTE_STACK;
-
-// assign_notes() flags
-const byte ASSIGN_ALL_OUTPUTS	= 0x01;	// every output must be assigned valid note
-const byte REBUILD_ON_RELEASE	= 0x02;	// reassign outputs when a note is released
-const byte MUTE_ALL_ON_RELEASE	= 0x04;	// keep assignments but mute all outputs when note released
-const byte TB_PITCH_GLIDE		= 0x08;	// TB style glide on tied notes
 
 //
 // GLOBAL DATA
@@ -74,136 +43,197 @@ NOTE_STACK_CFG g_stack_cfg[NUM_NOTE_STACKS];
 //
 
 ///////////////////////////////////////////////////////////////
-// MAINTAIN SORTED LIST OF ACTIVE MIDI NOTES
-static void update_held_notes(NOTE_STACK *pstack, byte note, byte vel, byte priority) {
-	int i,pos;
-	// If this is a note on message, the note needs to be added into the buffer
-	if (vel) { 
+// ADD A NOTE TO A STACK
+static byte add_note(NOTE_STACK *pstack, byte note) {
+	char i;
+
+	// if the note is already at top of stack
+	// there is nothing to do
+	if(pstack->count>0 && note == pstack->note[0]) {
+		return 0;
+	}
 	
-		// determine the insertion point for the new note based on the 
-		// note prioritisation order
-		for (pos = 0; pos < pstack->count; ++pos) {
-			if ((note > (byte)pstack->note[pos] && priority == PRIORITY_HIGH) ||
-				(note < (byte)pstack->note[pos] && priority == PRIORITY_LOW) || 
-				priority == PRIORITY_LAST) {
-				break;
+	// check if note is already in the stack
+	for(i = 0; i < pstack->count; ++i) {
+		if(pstack->note[i] == note) { // found it
+			// shuffle all lower indexed notes up one place
+			for(; i > 0; --i) {
+				pstack->note[i] = pstack->note[i-1];
 			}
-		}
-
-		// increase count of notes in the buffer if there is space
-		if (pstack->count < SZ_NOTE_STACK) {
-			++pstack->count;
-		}
-
-		// can the new note be inserted in the buffer? (lower priority notes 
-		// will be shifted along if there is space, otherwise the lowest
-		// note will drop of the buffer)
-		if (pos < pstack->count) {
-		
-			// shift down along which are after the insertion point
-			for (i = pstack->count - 2; i >= pos; --i) {
-				pstack->note[i + 1] = pstack->note[i];
-			}
-			// insert the new note in the buffer
-			pstack->note[pos] = ((NOTE_VEL)vel)<<8|note;
+			// and place this note at the front
+			pstack->note[0] = note;
+			return 1;
 		}
 	}
-	else { // note off - remove from the buffer
-	
-		// search for the note
-		for(i = 0; i < pstack->count; ++i) {
-			if((byte)pstack->note[i] == note) { 
-				// remove the note by shufflng all later notes down
-				--pstack->count;
-				for(; i<pstack->count; ++i) {
-					pstack->note[i] = pstack->note[i+1];
-				}
-			}
+
+	// is the note stack full?
+	if(pstack->count == SZ_NOTE_STACK) { 
+		// ok, we're going to lose the oldest note
+		for(i = SZ_NOTE_STACK-1; i > 0; --i) {
+			pstack->note[i] = pstack->note[i-1];
 		}
 	}
+	else {
+		// otherwise make space for the new note
+		for(i = pstack->count; i > 0; --i) {
+			pstack->note[i] = pstack->note[i-1];
+		}
+		++pstack->count;
+	}
+	// add the new note
+	pstack->note[0] = note;	
+	return 1;
 }
 
 ///////////////////////////////////////////////////////////////
-// ASSIGN NOTES TO OUTPUTS
-static void assign_notes(NOTE_STACK *pstack, byte which_stack, byte chord_size, byte priority, byte flags, byte note, byte vel) {
+// REMOVE A NOTE FROM A STACK
+static byte remove_note(NOTE_STACK *pstack, byte note) 
+{
+	char i;
 	
-	byte out_idx;
-	
-	// add/remove notes from sorted note list
-	update_held_notes(pstack, note, vel, priority);
-	
-	// assign new outputs
-	byte outputs_to_assign = chord_size;
-	if(pstack->count && (vel || (flags & REBUILD_ON_RELEASE))) {
-		outputs_to_assign = pstack->count; 
-		if((flags & ASSIGN_ALL_OUTPUTS) || (outputs_to_assign > chord_size)) {
-			outputs_to_assign = chord_size; // number of outputs to assign always 1..chord_size
-		}
-		for(out_idx=0; out_idx<outputs_to_assign; ++out_idx) { 
-			NOTE_VEL note_to_assign = pstack->note[out_idx%pstack->count]; // source note for output
-			if((byte)pstack->out[out_idx] != (byte)note_to_assign) { // change of note?
-				pstack->out[out_idx] = note_to_assign;
-				if((flags & TB_PITCH_GLIDE) && (pstack->count>1))  {
-					cv_note_event(EV_NOTE_A + out_idx, which_stack, (byte)pstack->out[out_idx], pstack->out[out_idx]>>8, pstack->bend, EVF_TB_GLIDE);
-					gate_note_event(EV_NOTE_A + out_idx, which_stack, EVF_TB_GLIDE); 
-				}
-				else {
-					cv_note_event(EV_NOTE_A + out_idx, which_stack, (byte)pstack->out[out_idx], pstack->out[out_idx]>>8, pstack->bend, 0);
-					gate_note_event(EV_NOTE_A + out_idx, which_stack, 0); 
-				}
+	// search for the note
+	for(i = 0; i < pstack->count; ++i) {
+		if(pstack->note[i] == note) { 
+			// remove the note by shufflng all later notes down
+			--pstack->count;
+			for(; i<pstack->count; ++i) {
+				pstack->note[i] = pstack->note[i+1];
 			}
-			else if(vel && (flags & ASSIGN_ALL_OUTPUTS)) {
-				gate_note_event(EV_NOTE_A + out_idx, which_stack, 0); // trig note gate
-			}
+			return 1;
 		}
-		if(vel) {
-			//pstack->vel = vel;	// store most recent note on velocity
-			gate_note_event(EV_NOTE, which_stack, 0);
-		}
+	}
+	return 0;
+}
+
+///////////////////////////////////////////////////////////////
+// PRIORITIZE A NOTE
+static void prioritize_note(NOTE_STACK *pstack, byte which_stack, byte priority, byte note, byte vel)
+{
+	byte i = 0;
+	byte new_note = NO_NOTE_OUT;
+
+	// maintain stack of notes that are held
+	if(vel) {
+		add_note(pstack, note);
+	}
+	else {
+		remove_note(pstack, note);
 	}
 	
-	// mute outputs	
-	byte any_notes_muted = 0;
-	for(out_idx = 0; out_idx<chord_size; ++out_idx) { 			
-		if(	pstack->out[out_idx] && (out_idx >= outputs_to_assign || 
-			(!vel && (((byte)pstack->out[out_idx] == note) || (flags & MUTE_ALL_ON_RELEASE))))) {
-			gate_note_event(EV_NO_NOTE_A + out_idx, which_stack, 0);
-			pstack->out[out_idx] = 0;
-			any_notes_muted = 1;
+	// handle according to prioritization setting	
+	switch(priority) {	
+					
+	case PRIORITY_HIGH:
+		for(i=0; i<pstack->count; ++i) {				
+			if(new_note == NO_NOTE_OUT || new_note < pstack->note[i]) {
+				new_note = pstack->note[i];
+			}
 		}
+		break;
+
+	case PRIORITY_LOW:
+		for(i=0; i<pstack->count; ++i) {				
+			if(new_note == NO_NOTE_OUT || new_note > pstack->note[i]) {
+				new_note = pstack->note[i];
+			}
+		}
+		break;
+		
+	case PRIORITY_LAST:
+	default:
+		if(pstack->count > 0) {				
+			new_note = pstack->note[0];
+		}
+		break;
 	}
-	if(any_notes_muted && !pstack->count) {
-		gate_note_event(EV_NO_NOTE, which_stack, 0); // signal final note off 
-	}
+	
+	// check for a change to output
+	if(new_note != pstack->out[0]) {
+		pstack->out[0] = new_note;
+		if(new_note != NO_NOTE_OUT) {
+			// new note triggered on output
+			cv_event(EV_NOTE_A, which_stack);
+			gate_event(EV_NOTE_A, which_stack);
+			gate_event(EV_NOTE_ON, which_stack);
+		}
+		else {
+			// note untriggered on output
+			gate_event(EV_NO_NOTE_A, which_stack);
+			gate_event(EV_NOTES_OFF, which_stack);			
+		}
+	}	
 }
 
 ///////////////////////////////////////////////////////////////
 // HANDLE NOTE CYCLING
 static void cycle_note(NOTE_STACK *pstack, byte which_stack, byte cycle_size, byte note, byte vel) 
 {
+	byte i, any_note;
 	if(vel) {
-		pstack->out[pstack->index] = ((NOTE_VEL)vel)<<8|note;
-		cv_note_event(EV_NOTE_A + pstack->index, which_stack, note, vel, pstack->bend, 0);
-		gate_note_event(EV_NOTE_A + pstack->index, which_stack, 0);
-		gate_note_event(EV_NOTE, which_stack, 0);
+		pstack->out[pstack->index] = note;
+		cv_event(EV_NOTE_A + pstack->index, which_stack);
+		gate_event(EV_NOTE_A + pstack->index, which_stack);
+		gate_event(EV_NOTE_ON, which_stack);
 		if(++pstack->index >= cycle_size ) {
 			pstack->index = 0;
 		}
 	}
 	else {
-		byte any_notes = 0;
-		for(byte i=0; i<4; ++i) {		
+		any_note = 0;
+		for(i=0; i<4; ++i) {		
 			if(pstack->out[i] == note) {
-				any_notes |= pstack->out[i];
-				pstack->out[i] = 0;
-				gate_note_event(EV_NO_NOTE_A + i, which_stack, 0);
+				pstack->out[i] = NO_NOTE_OUT;
+				gate_event(EV_NO_NOTE_A + i, which_stack);
 			}			
+			else if(pstack->out[i] != NO_NOTE_OUT) {
+				any_note = 1;
+			}
 		}
-		if(!any_notes) {
-			gate_note_event(EV_NO_NOTE, which_stack, 0); 
+		if(!any_note) {
+			gate_event(EV_NOTES_OFF, which_stack);			
 		}
 	}	
 }
+
+///////////////////////////////////////////////////////////////
+// HANDLE CHORDS
+static void chord_note(NOTE_STACK *pstack, byte which_stack, byte chord_size, byte note, byte vel) 
+{
+	byte i, any_note;
+	if(vel) {	
+	
+		// note on... look for a space for it...
+		for(i=0; i<chord_size; ++i) {		
+			if(pstack->out[i] == NO_NOTE_OUT)  // free slot
+				break;
+		}
+		if(i == chord_size) {			
+			i = chord_size - 1; // no free slots, steal the last slot
+		}
+		pstack->out[i] = note;
+		cv_event(EV_NOTE_A + i, which_stack);
+		gate_event(EV_NOTE_A + i, which_stack);
+		gate_event(EV_NOTE_ON, which_stack);
+	}
+	else {
+		// note off - remove old note
+		any_note = 0;
+		for(i=0; i<4; ++i) {		
+			if(pstack->out[i] == note) {
+				pstack->out[i] = NO_NOTE_OUT;
+				gate_event(EV_NO_NOTE_A + i, which_stack);
+			}		
+			else if(pstack->out[i] != NO_NOTE_OUT) {
+				any_note = 1;
+			}
+		}
+		if(!any_note) {
+			gate_event(EV_NOTES_OFF, which_stack);			
+		}
+	}
+}	
+
+
 
 //
 // GLOBAL FUNCTIONS
@@ -225,9 +255,13 @@ void stack_midi_note(byte chan, byte note, byte vel)
 		if(!IS_NOTE_MATCH(pcfg->note_min, pcfg->note_max, note))
 			continue;
 		
-		// for a note on message, velocity must be abve threshold
-		if(vel && pcfg->vel_min && vel<pcfg->vel_min) {
-			continue;			
+		if(vel) {
+			// for a note on message, velocity must be abve threshold
+			if(pcfg->vel_min && vel < pcfg->vel_min) {
+				continue;			
+			}
+			// store note velocity as stack velocity
+			pstack->vel = vel;
 		}
 
 		// pass the note to the appropriate handler
@@ -235,26 +269,17 @@ void stack_midi_note(byte chan, byte note, byte vel)
 			case PRIORITY_LAST:
 			case PRIORITY_LOW:
 			case PRIORITY_HIGH:
-				assign_notes(pstack, which_stack, 1, pcfg->priority, REBUILD_ON_RELEASE, note, vel);
-				break;
-			case PRIORITY_GLIDE:
-				assign_notes(pstack, which_stack, 1, PRIORITY_LAST, REBUILD_ON_RELEASE|TB_PITCH_GLIDE, note, vel);
-				break;
-			case PRIORITY_CHORD2:
-			case PRIORITY_CHORD3:
-			case PRIORITY_CHORD4:
-				assign_notes(pstack, which_stack, 4, PRIORITY_LOW, 0, note, vel);
-				break;	
-			case PRIORITY_PARA:
-				assign_notes(pstack, which_stack, 4, PRIORITY_LOW, ASSIGN_ALL_OUTPUTS|REBUILD_ON_RELEASE, note, vel);
-				break;
-			case PRIORITY_PARA_RELEASE:
-				assign_notes(pstack, which_stack, 4, PRIORITY_LOW, ASSIGN_ALL_OUTPUTS|MUTE_ALL_ON_RELEASE, note, vel);
+				prioritize_note(pstack, which_stack, pcfg->priority, note, vel);
 				break;
 			case PRIORITY_CYCLE2:
 			case PRIORITY_CYCLE3:
 			case PRIORITY_CYCLE4:
 				cycle_note(pstack, which_stack, (2 + pcfg->priority - PRIORITY_CYCLE2), note, vel);
+				break;	
+			case PRIORITY_CHORD2:
+			case PRIORITY_CHORD3:
+			case PRIORITY_CHORD4:
+				chord_note(pstack, which_stack, (2 + pcfg->priority - PRIORITY_CHORD2), note, vel);
 				break;	
 		}
 	}
@@ -276,10 +301,10 @@ void stack_midi_bend(byte chan, int bend)
 
 		// pitch bend units are 256 * number of midi notes offset 
 		// and can be positive or negative
-		int new_bend = (int)((long)pcfg->bend_range * (bend - 8192))/32;
+		int new_bend = ((long)pcfg->bend_range * (bend - 8192))/32;
 		if(pstack->bend != new_bend) {
 			pstack->bend = new_bend;
-			cv_note_event(EV_BEND, i, 0, 0, pstack->bend, 0);
+			cv_event(EV_BEND, i);
 		}
 	}
 }
@@ -356,20 +381,26 @@ byte *stack_storage(int *len) {
 	return (byte*)&g_stack_cfg;
 }
 
-
 ////////////////////////////////////////////////////////////
 // RESET NOTE STACK STATE
 void stack_reset() {
-	memset(g_stack, 0, sizeof(g_stack));
-	gate_note_event(EV_NO_NOTE, 0, 0); 
-	gate_note_event(EV_NO_NOTE, 1, 0); 
-	gate_note_event(EV_NO_NOTE, 2, 0); 
-	gate_note_event(EV_NO_NOTE, 3, 0); 
+	for(byte i=0; i<NUM_NOTE_STACKS; ++i) {
+		g_stack[i].count = 0;
+		g_stack[i].out[0] = NO_NOTE_OUT;
+		g_stack[i].out[1] = NO_NOTE_OUT;
+		g_stack[i].out[2] = NO_NOTE_OUT;
+		g_stack[i].out[3] = NO_NOTE_OUT;
+		g_stack[i].bend = 0;
+		g_stack[i].vel = 0;		
+		g_stack[i].index = 0;		
+		gate_event(EV_NOTES_OFF, i);
+	}
 }
  
 ////////////////////////////////////////////////////////////
 // INITIALISE NOTE STACK CONFIG
-void stack_init() {
+void stack_init()
+{
 	memset(g_stack_cfg, 0, sizeof(g_stack_cfg));
 }
 

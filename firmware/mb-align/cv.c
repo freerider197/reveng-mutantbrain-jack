@@ -29,10 +29,12 @@
 #include <string.h>
 #include "cvocd.h"
 
+
 //
 // MACRO DEFS
 //
-#define I2C_ADDRESS 0b1100000
+//#define I2C_ADDRESS 0b1100000 // A0
+#define I2C_ADDRESS 0b1100110	// A6
 
 //
 // TYPE DEFS
@@ -57,7 +59,6 @@ typedef struct {
 	byte volts;	
 	byte ofs;
 	byte scale;
-	byte slew_time;
 	byte stack_id;
 	byte out;
 	byte transpose;  
@@ -68,7 +69,6 @@ typedef struct {
 	byte volts;	
 	byte ofs;
 	byte scale;
-	byte slew_time;
 	byte chan;
 	byte cc;
 } T_CV_MIDI;
@@ -78,21 +78,12 @@ typedef union {
 	T_CV_MIDI 				midi;
 } CV_OUT;
 
-typedef unsigned int _dac_fp;
-typedef struct {
-	_dac_fp	cur_dac;
-	_dac_fp target_dac;
-	_dac_fp increment;
-} DAC_OUT;
-#define INT_TO_DACFP(i) (((_dac_fp)(i))<<4)
-#define DACFP_TO_INT(d) ((int)((d)>>4))
-
 //
 // LOCAL DATA
 //
 
 // cache of raw DAC data
-DAC_OUT l_dac[CV_MAX] = {0};
+int l_dac[CV_MAX] = {0};
 
 // CV config 
 CV_OUT l_cv[CV_MAX];
@@ -118,71 +109,43 @@ static void cv_config_dac() {
 
 ////////////////////////////////////////////////////////////
 // STORE AN OUTPUT VALUE READY TO SEND TO DAC
-static void cv_update(byte which, int value, byte flags) {
-	CV_OUT *pcv = &l_cv[which];
-	DAC_OUT *pdac = &l_dac[which];
-	if(pcv->event.scale) {
-		long scale = (long)pcv->event.scale - 64;
-		long ofs = (long)pcv->event.ofs - 64;
-		value = (int)((((long)value * (4096 + scale))/4096) + ofs);
+static void cv_update(byte which, int value) {
+	
+	if(l_cv[which].event.scale) {
+		long scale = (long)l_cv[which].event.scale - 64;
+		long ofs = (long)l_cv[which].event.ofs - 64;
+		value = (((long)value * (4096 + scale))/4096) + ofs;
 	}
 	
 	if(value < 0) 
 		value = 0;
 	if(value > 4095) 
 		value = 4095;
-				
+		
 	// check the value has actually changed
-	_dac_fp new_dac = INT_TO_DACFP(value);
-	if(value != DACFP_TO_INT(pdac->cur_dac)) {
-		int slew_time_ms = 0;
-		if(flags & EVF_TB_GLIDE) {
-			slew_time_ms = (TB_GLIDE_PP24 * g_pp24_period)/PERIOD_2US_PER_MS;
-		}
-		else if(flags & ~EVF_NO_SLEW) { // normal slew
-			slew_time_ms = (pcv->event.slew_time * g_pp24_period)/PERIOD_2US_PER_MS;
-		}
-		if(slew_time_ms) { 
-			// start the slew
-			pdac->target_dac = new_dac;
-			if(new_dac > pdac->cur_dac) {
-				pdac->increment = 1 + (new_dac - pdac->cur_dac)/((_dac_fp)slew_time_ms/SLEW_STEP_PERIOD_MS);
-			}
-			else {
-				pdac->increment = 1 + (pdac->cur_dac - new_dac)/((_dac_fp)slew_time_ms/SLEW_STEP_PERIOD_MS);
-			}
-		}
-		else {
-			// no slew - go directly to the new value
-			pdac->cur_dac = new_dac;
-			pdac->increment = 0;
-			g_cv_dac_pending = 1;
-		}
-	}
-	else {
-		// no change to output - ensure any current slewing is cancelled
-		pdac->cur_dac = new_dac; 	
-		pdac->increment = 0;					
+	if(value != l_dac[which]) {
+		l_dac[which] = value;
+		g_cv_dac_pending = 1;
 	}
 }	
 
 ////////////////////////////////////////////////////////////
 // WRITE A NOTE VALUE TO A CV OUTPUT
 // pitch_bend units = MIDI note * 256
-static void cv_write_note(byte which, long note, int pitch_bend, long dacs_per_oct, byte flags) {
+static void cv_write_note(byte which, long note, int pitch_bend, long dacs_per_oct) {
 	note <<= 8;
 	note += pitch_bend;
 	note *= dacs_per_oct;
 	note /= 12;	
 	note >>= 8;
-	cv_update(which, (int)note, flags);
+	cv_update(which, note);
 }
 
 
 ////////////////////////////////////////////////////////////
 // WRITE A NOTE VALUE TO A CV OUTPUT
 // pitch_bend units = MIDI note * 256
-static void cv_write_note_hzvolt(byte which, long note, int pitch_bend, byte flags) {
+static void cv_write_note_hzvolt(byte which, long note, int pitch_bend) {
 
 	// convert pitch bend to whole notes and fractional (1/256) notes
 	note <<= 8;
@@ -236,7 +199,7 @@ static void cv_write_note_hzvolt(byte which, long note, int pitch_bend, byte fla
 	dac >>= (5-octave);
 		
 	// finally update dac
-	cv_update(which, dac, flags);
+	cv_update(which, dac);
 }
 
 ////////////////////////////////////////////////////////////
@@ -249,7 +212,7 @@ static void cv_write_7bit(byte which, byte value, byte volts) {
 	// DAC value = (value / 127) * (500 * volts)
 	// = 3.937 * value * volts
 	// ~ 4 * value * volts
-	cv_update(which, ((int)value * volts)<<2, 0);
+	cv_update(which, ((int)value * volts)<<2);
 }
 
 ////////////////////////////////////////////////////////////
@@ -261,13 +224,13 @@ static void cv_write_bend(byte which, int value, byte volts) {
 	// DAC value = (value / 16384) * (500 * volts)
 	// = (value / 32.768) * volts
 	// ~ (volts * value)/32
-	cv_update(which, (int)(((long)value * volts) >> 5), 0);
+	cv_update(which, (((long)value * volts) >> 5));
 }
 
 ////////////////////////////////////////////////////////////
 // WRITE VOLTS
 static void cv_write_volts(byte which, byte value) {
-	cv_update(which, (int)value * 500, 0);
+	cv_update(which, (int)value * 500);
 }
 
 //
@@ -276,7 +239,6 @@ static void cv_write_volts(byte which, byte value) {
 
 ////////////////////////////////////////////////////////////
 // COPY CURRENT OUTPUT VALUES TO TRANSMIT BUFFER FOR DAC
-/*
 void cv_dac_prepare() {	
 	g_i2c_tx_buf[0] = I2C_ADDRESS<<1;
 	g_i2c_tx_buf[1] = ((l_dac[1]>>8) & 0xF);
@@ -290,25 +252,13 @@ void cv_dac_prepare() {
 	g_i2c_tx_buf_len = 9;
 	g_i2c_tx_buf_index = 0;
 }
-*/
-void cv_dac_prepare() {	
-	g_i2c_tx_buf[0] = I2C_ADDRESS<<1;
-	g_i2c_tx_buf[1] = ((l_dac[1].cur_dac>>12) & 0xF);
-	g_i2c_tx_buf[2] = ((l_dac[1].cur_dac>>4) & 0xFF);
-	g_i2c_tx_buf[3] = ((l_dac[3].cur_dac>>12) & 0xF);
-	g_i2c_tx_buf[4] = ((l_dac[3].cur_dac>>4) & 0xFF);
-	g_i2c_tx_buf[5] = ((l_dac[2].cur_dac>>12) & 0xF);
-	g_i2c_tx_buf[6] = ((l_dac[2].cur_dac>>4) & 0xFF);
-	g_i2c_tx_buf[7] = ((l_dac[0].cur_dac>>12) & 0xF);
-	g_i2c_tx_buf[8] = ((l_dac[0].cur_dac>>4) & 0xFF);
-	g_i2c_tx_buf_len = 9;
-	g_i2c_tx_buf_index = 0;
-}
 
 ////////////////////////////////////////////////////////////
 // HANDLE AN EVENT FROM A NOTE STACK
-void cv_note_event(byte event, byte stack_id, byte midi_note, byte midi_vel, int midi_pb, byte flags) {
+void cv_event(byte event, byte stack_id) {
+	byte output_id;
 	int note;
+	NOTE_STACK *pstack;
 	
 	// for each CV output
 	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv) {
@@ -320,6 +270,9 @@ void cv_note_event(byte event, byte stack_id, byte midi_note, byte midi_vel, int
 		if(pcv->event.stack_id != stack_id)
 			continue;
 
+		// get pointer to note stack
+		pstack = &g_stack[stack_id];
+		
 		// check the mode			
 		switch(pcv->event.mode) {
 
@@ -329,13 +282,13 @@ void cv_note_event(byte event, byte stack_id, byte midi_note, byte midi_vel, int
 		case CV_NOTE_HZV:
 		case CV_NOTE_12VO:
 			switch(event) {
-				case EV_NOTE:
 				case EV_NOTE_A:
 				case EV_NOTE_B:
 				case EV_NOTE_C:
 				case EV_NOTE_D:
-					if(pcv->event.out == (event - EV_NOTE)) {			
-						note = (int)midi_note + ((int)pcv->event.transpose - TRANSPOSE_NONE) - 24;
+					output_id = event - EV_NOTE_A;
+					if(pcv->event.out == output_id) {			
+						note = (int)pstack->out[output_id] + ((int)pcv->event.transpose - TRANSPOSE_NONE) - 24;
 						while(note < 0) note += 12; 	
 						while(note > 120) note -= 12; 	
 						l_note[which_cv] = note;
@@ -343,13 +296,13 @@ void cv_note_event(byte event, byte stack_id, byte midi_note, byte midi_vel, int
 					// fall through
 				case EV_BEND:
 					if(pcv->event.mode == CV_NOTE_HZV) {
-						cv_write_note_hzvolt(which_cv, l_note[which_cv], midi_pb, flags);
+						cv_write_note_hzvolt(which_cv, l_note[which_cv], pstack->bend);
 					}
 					else if(pcv->event.mode == CV_NOTE_12VO) {
-						cv_write_note(which_cv, l_note[which_cv], midi_pb, 600, flags);
+						cv_write_note(which_cv, l_note[which_cv], pstack->bend, 600);
 					}
 					else {
-						cv_write_note(which_cv, l_note[which_cv], midi_pb, 500, flags);
+						cv_write_note(which_cv, l_note[which_cv], pstack->bend, 500);
 					}
 					break;
 			}
@@ -358,14 +311,11 @@ void cv_note_event(byte event, byte stack_id, byte midi_note, byte midi_vel, int
 		// CV OUTPUT TIED TO INPUT VELOCITY
 		case CV_VEL:	
 			switch(event) {
-				case EV_NOTE:
 				case EV_NOTE_A:
 				case EV_NOTE_B:
 				case EV_NOTE_C:
 				case EV_NOTE_D:
-					if(pcv->event.out == (event - EV_NOTE)) {			
-						cv_write_7bit(which_cv, midi_vel, pcv->event.volts);
-					}
+					cv_write_7bit(which_cv, pstack->vel, pcv->event.volts);
 					break;
 			}
 			break;
@@ -434,47 +384,21 @@ void cv_midi_bend(byte chan, int value)
 
 ////////////////////////////////////////////////////////////
 // HANDLE BPM
-void cv_midi_tempo() {
+// BPM is upscaled by 256
+/*
+void cv_midi_bpm(long value) {
+	if(value & (long)0xFFFF0000)
+		value = 0xFFFF;
 	for(byte which_cv=0; which_cv<CV_MAX; ++which_cv) {
 		CV_OUT *pcv = &l_cv[which_cv];
 		if(pcv->event.mode != CV_MIDI_BPM) {
 			continue;
 		}				
-		int dac = (int)((6250000UL*pcv->event.volts)/g_pp24_period);
-		cv_update(which_cv, dac, 0);
+		value *= (500 * pcv->event.volts);
+		cv_update(which_cv, value>>16);
 	}
 }
-
-////////////////////////////////////////////////////////////
-// RUN SLEW
-void cv_run() {
-	for(int i=0; i<4; ++i) {
-		if(l_dac[i].increment) { // any glide to process?
-			if(l_dac[i].target_dac > l_dac[i].cur_dac) { // gliding up in pitch
-				_dac_fp next_dac = l_dac[i].cur_dac + l_dac[i].increment;
-				if(next_dac >= l_dac[i].target_dac || next_dac < l_dac[i].increment) { // guard against overflow
-					l_dac[i].cur_dac = l_dac[i].target_dac; // reached target
-					l_dac[i].increment = 0;
-				}
-				else {
-					l_dac[i].cur_dac = next_dac; // still going
-				}
-			}
-			else { // gliding down in pitch
-				_dac_fp next_dac = l_dac[i].cur_dac - l_dac[i].increment;
-				if(next_dac <= l_dac[i].target_dac || next_dac > l_dac[i].target_dac) { // guard against overflow
-					l_dac[i].cur_dac = l_dac[i].target_dac; // reached target
-					l_dac[i].increment = 0;
-				}
-				else {
-					l_dac[i].cur_dac = next_dac; // still going
-				}
-			}
-		}
-		g_cv_dac_pending = 1;
-	}
-}
-
+*/
 ////////////////////////////////////////////////////////////
 // CONFIGURE A CV OUTPUT
 // return nonzero if any change was made
@@ -496,7 +420,7 @@ byte cv_nrpn(byte which_cv, byte param_lo, byte value_hi, byte value_lo)
 			pcv->event.mode = CV_TEST;
 			pcv->event.volts = DEFAULT_CV_TEST_VOLTS;
 			return 1;
-		case NRPVH_SRC_BPM: // BPM
+		case NRPVH_SRC_MIDITICK: // BPM
 			pcv->event.mode = CV_MIDI_BPM;
 			pcv->event.volts = DEFAULT_CV_BPM_MAX_VOLTS;
 			return 1;
@@ -582,9 +506,7 @@ byte cv_nrpn(byte which_cv, byte param_lo, byte value_hi, byte value_lo)
 			pcv->event.mode = CV_NOTE;
 		}
 		return 1;		
-	case NRPNL_CV_SLEW_TIME:
-		pcv->event.slew_time = value_lo; 
-		return 1;
+		
 	// CALIBRATION
 	case NRPNL_CAL_SCALE:
 		pcv->event.scale = value_lo; // zero here is "off"
@@ -608,6 +530,7 @@ byte *cv_storage(int *len) {
 void cv_init() {
 	memset(l_cv, 0, sizeof(l_cv));
 	memset(l_dac, 0, sizeof(l_dac));
+	memset(l_note, 0, sizeof(l_note));
 	cv_config_dac();
 	
 	/*l_cv[0].event.mode = CV_NOTE;
@@ -622,9 +545,7 @@ void cv_init() {
 }
 
 ////////////////////////////////////////////////////////////
-void cv_reset() {	
-	g_pp24_period = PERIOD_2US_DEFAULT_PP24; 
-	memset(l_note, 0, sizeof(l_note));
+void cv_reset() {
 	for(byte which=0; which < CV_MAX; ++which) {
 		switch(l_cv[which].event.mode) {				
 		case CV_TEST:	
