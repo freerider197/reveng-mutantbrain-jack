@@ -19,7 +19,13 @@
     plus the 3 shift fixes plus the stuck-gate fix (see the commit history
     of `firmware/mb-align`).
 
-## In progress: the real Octatrack MIDI-out byte order
+## Done: real Octatrack MIDI-out byte order (stock 1.40C, octabam emulator)
+- `tests/octa_order.py` captures, `tests/octa_steps_stock140C.json` is the capture, `tests/octa_replay.py` replays into gpsim -> `tests/RESULTS_octatrack_replay.txt`.
+- Findings: F8 first, then MIDI tracks T1..T8 in order; running status kept across F8; note-offs = note-on vel 0 on the next step.
+- Hold 4.5 with the real stream: every gate 4.53-4.54 ms, wobble 0.01 ms (v4.20: 1.0-6.7 ms).
+- Not done: the same with the user's jack-mix-26 image (needs bare-metal m68k-elf gcc 16.1 + binutils 2.47 built from GNU sources, ~1 h).
+
+## Notes from that work
 - Emulator: the user's fork `freerider197/octabam`, branch `jack/jack-mix-24`
   (head: jack-mix-26).
   - Build: `make ci-emu` gives `out/emu-ci/ot_emu`.

@@ -1,0 +1,21 @@
+
+v4.20
+  F8 99 2A 64                x 5  clock 1.03  hat 2.25   spread 1.26 ms
+  F8 24 64 26 64 2A 64       x 5  clock 1.02  kick 2.13  snare 3.21  hat 4.28   spread 3.25 ms
+  F8 2A 64                   x 4  clock 1.03  hat 2.05   spread 1.07 ms
+  F8 24 64 2A 64 90 3C 64    x 4  voice 6.19  clock 1.02  kick 2.10  hat 3.19   spread 5.66 ms
+  all gates: 1.01 .. 6.68 ms after the step's first byte (wobble 5.67 ms)
+
+MB-ALIGN hold 3.4
+  F8 99 2A 64                x 5  clock 3.43  hat 3.43   spread 0.00 ms
+  F8 24 64 26 64 2A 64       x 5  clock 3.43  kick 3.43  snare 3.43  hat 3.43   spread 0.00 ms
+  F8 2A 64                   x 4  clock 3.43  hat 3.43   spread 0.00 ms
+  F8 24 64 2A 64 90 3C 64    x 4  voice 3.61  clock 3.44  kick 3.44  hat 3.44   spread 0.69 ms
+  all gates: 3.41 .. 4.23 ms after the step's first byte (wobble 0.82 ms)
+
+MB-ALIGN hold 4.5
+  F8 99 2A 64                x 5  clock 4.53  hat 4.53   spread 0.00 ms
+  F8 24 64 26 64 2A 64       x 5  clock 4.53  kick 4.53  snare 4.53  hat 4.53   spread 0.00 ms
+  F8 2A 64                   x 4  clock 4.53  hat 4.53   spread 0.00 ms
+  F8 24 64 2A 64 90 3C 64    x 4  voice 4.53  clock 4.53  kick 4.53  hat 4.53   spread 0.00 ms
+  all gates: 4.53 .. 4.54 ms after the step's first byte (wobble 0.01 ms)
