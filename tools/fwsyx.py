@@ -13,6 +13,15 @@ files, verified word-for-word against cvocd_rev5.3 .hex):
   No checksum. Config words (0x8007/0x8008) are NOT transferred.
   Send with ~100 ms gap between messages (Mutant Brain manual).
 
+Bootloader (github.com/hotchk155/MIDI-Bootloader, PIC16F1825/MIDI-Bootloader.c):
+  enter: hold button at power-up (both LEDs on). Lives at 0x1E20-0x1FFF; it
+  saves app words 0-3 to 0x1E21 and keeps its own reset vector, so app code
+  must stay below 0x1E20 (7712 words). Only 0xFE (active sense) is ignored:
+  ANY other stray byte (e.g. F8 clock from a sequencer) breaks the framing,
+  so unplug everything else from the MIDI line while flashing.
+  LEDs: success = LED1/LED2 alternate; error = LED2 blinks N times:
+  2 bad header/end, 3 wrong sequence, 4 write into bootloader area.
+
 Commands:
   info    FILE.syx                 summary of a firmware file
   decode  FILE.syx OUT.hex         firmware SysEx -> Intel HEX
@@ -32,6 +41,7 @@ import time
 HDR = bytes([0xF0, 0x00, 0x7F, 0x12])
 WORDS_PER_MSG = 32
 BLANK = 0x3FFF
+BOOT_START = 0x1E20  # hotchk155 MIDI-Bootloader lives at 0x1E20-0x1FFF (+ words 0-3 redirected)
 
 
 def read_hex(path):
@@ -117,7 +127,11 @@ def read_syx(path):
 
 def encode(mem):
     app = {a: v for a, v in mem.items() if a < 0x8000}
-    top = max(app) + 1
+    over = [a for a, v in app.items() if a >= BOOT_START and v != BLANK]
+    if over:
+        sys.exit(f"refusing: code at 0x{min(over):04X}+ overlaps the bootloader (app must end below 0x{BOOT_START:04X}); "
+                 "the bootloader would reject it with error blink x4")
+    top = max(a for a, v in app.items() if v != BLANK) + 1
     nblk = (top + WORDS_PER_MSG - 1) // WORDS_PER_MSG
     out = bytearray()
     for n in range(nblk):
