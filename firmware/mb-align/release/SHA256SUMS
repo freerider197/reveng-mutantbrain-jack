@@ -1,2 +1,1 @@
-1a9a5719909d9f09dc98b5adcdcc6ea69b2b5514279cdf7ecdc197e261b6cfe7  MB-ALIGN_v1.syx
-fd43b64ca6060f8333f17c4ae79d9b06d6acf3dc2283bf37f4ec3bdc787d06fc  MB-ALIGN_v1.hex
+# v1 withdrawn (wrong DAC address, no CV output). v2 is added once its test suite passes.

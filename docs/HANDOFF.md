@@ -1,9 +1,11 @@
 # Handoff (session state, 30 Nov 2026)
 
 ## Done
-- MB-ALIGN v1 firmware: `firmware/mb-align/`. The release is
-  `release/MB-ALIGN_v1.syx`. 93/93 simulator checks pass
-  (`tests/RESULTS_MB-ALIGN_v1.txt`). Plan: flash it with hold 4.5 ms.
+- MB-ALIGN v2 firmware: `firmware/mb-align/`. The release is
+  `release/MB-ALIGN_v2.syx` (`tests/RESULTS_MB-ALIGN_v2.txt`,
+  `tests/hw_audit.py` PASS vs v4.20). v1 was withdrawn: wrong DAC address
+  (A6 from the CV.OCD source; the Mutant Brain uses A0), no CV on hardware.
+  The user's choice: hold 3.4 (`examples/jack_OctaPatchV11_hold34.syx`).
 - Reproducing the test setup in a fresh container:
   - **XC8 compiler:** `xc8-v4.00-full-install-linux-x64-installer.run` from
     ww1.microchip.com, installed with

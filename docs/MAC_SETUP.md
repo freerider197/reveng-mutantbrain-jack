@@ -30,6 +30,6 @@ Test your patch on your remix:
 ```
 OB="../../Octatrack Alternrative Firmware/octabam-2.11"
 .venv/bin/python tests/octa_order.py "$OB" "$OB/out/JACK-MIX-26 26.RMX" --tracks tests/octa_tracks_jack.json --out tests/octa_run/steps.json
-.venv/bin/python tests/octa_mypatch.py tests/octa_run/steps.json examples/jack_OctaPatchV11.syx tests/octa_run/mb420.hex tests/ref/cvocd50_fixed.hex firmware/mb-align/release/MB-ALIGN_v1.hex --holds 3.4,4.5
+.venv/bin/python tests/octa_mypatch.py tests/octa_run/steps.json examples/jack_OctaPatchV11.syx tests/octa_run/mb420.hex tests/ref/cvocd50_fixed.hex firmware/mb-align/release/MB-ALIGN_v2.hex --holds 3.4,4.5
 ```
 Rebuilding the firmware needs XC8 v4.00 + the PIC12-16F1xxx DFP (not installed).

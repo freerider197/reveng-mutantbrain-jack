@@ -13,7 +13,7 @@ marked `MB-ALIGN`:
 
 Hold off behaves like v4.20 (plus the bug fix).
 
-## Measured in the simulator (`tests/RESULTS_MB-ALIGN_v1.txt`, 93/93 checks pass)
+## Measured in the simulator (`tests/RESULTS_MB-ALIGN_v2.txt`)
 
 ms from the step's first MIDI byte. The clock is always on the step.
 
@@ -38,18 +38,25 @@ fit the hold.
 
 ```
 ./build.sh                                   # XC8 v4.00 + PIC12-16F1xxx DFP
-python3 ../../tests/fwtest.py --ref mb420.hex --ref2 refB.hex --dut out/mb_align.hex
+python3 ../../tests/fwtest.py --ref mb420.hex --ref2 ../../tests/ref/cvocd50_fixed.hex --dut out/mb_align.hex
+python3 ../../tests/hw_audit.py mb420.hex out/mb_align.hex ../../examples/jack_OctaPatchV11.syx
 ```
 
-**Flash** `release/MB-ALIGN_v1.syx` (sha256 in `release/SHA256SUMS`):
+> **v1 is withdrawn: no CV output on the Mutant Brain.** The CV.OCD 5.0 source
+> addresses the DAC at A6 (I2C 0x66); the Mutant Brain's DAC is at A0 (0x60),
+> as its v4.20 binary shows. The simulator did not check the address byte.
+> v2 uses A0, and `tests/hw_audit.py` now compares every pin, register, DAC
+> byte and gate word with the original v4.20 (PASS).
+
+**Flash** `release/MB-ALIGN_v2.syx` (sha256 in `release/SHA256SUMS`):
 1. Unplug every other MIDI source. One stray byte breaks the upload.
 2. Hold the button at power-up; both top LEDs light.
 3. Send the file with 100 ms between messages (SysEx Librarian, or
    `tools/fwsyx.py send`).
 4. Success: the LEDs blink alternately. Power-cycle.
-5. **Resend your patch**, including `"align_hold_ms": 4.5`
-   (ready: `examples/ot_4drums_3voices_hold45.syx`). The old stored
-   patch is ignored because its layout changed.
+5. **Resend your patch** with a hold, e.g. `examples/jack_OctaPatchV11_hold34.syx`
+   (your OctaPatchV11 + hold 3.4). The old stored patch is ignored because its
+   layout changed.
 
 **Rollback:** flash your `BETA_FIRMWARE_MutantBrain_v420.syx` the same way.
 
@@ -57,8 +64,10 @@ python3 ../../tests/fwtest.py --ref mb420.hex --ref2 refB.hex --dut out/mb_align
 
 Check these on hardware:
 - **Real DAC behaviour:** I2C acknowledgements and analog settling.
-- **Your module's PCB revision:** it should match, because your official
-  firmware is identical to CV.OCD's.
+- Hardware settings (pins, registers, DAC address, gate wiring) are compared
+  with the original v4.20 binary by `tests/hw_audit.py`. The Mutant Brain build
+  of CV.OCD differs from the public CV.OCD 5.0 source at least in the DAC
+  address, so compare against v4.20, never against the source alone.
 
 The simulator (gpsim) has two known faults, worked around here: it lacks RAM
 0x638–0x64F, and its UART FIFO duplicates bytes when reads are late.

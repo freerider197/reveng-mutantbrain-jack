@@ -33,8 +33,8 @@
 //
 // MACRO DEFS
 //
-//#define I2C_ADDRESS 0b1100000 // A0
-#define I2C_ADDRESS 0b1100110	// A6
+#define I2C_ADDRESS 0b1100000	// A0: the Mutant Brain's DAC (its v4.20 binary addresses 0xC0)
+//#define I2C_ADDRESS 0b1100110	// A6: the CV.OCD 5.0 source setting
 
 //
 // TYPE DEFS

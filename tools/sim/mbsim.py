@@ -177,6 +177,9 @@ def parse_log(path):
                 yield cyc, reg, val
 
 
+DAC_ADDR_BYTE = 0xC0   # MCP4728 at address 0x60 (A0), write: what Hexinverter's v4.20 sends
+
+
 def dac_frames(log):
     """MCP4728 fast-write frames -> list of (cycle, [chA, chB, chC, chD]) (12-bit)."""
     out, cur = [], []
@@ -184,6 +187,9 @@ def dac_frames(log):
         if reg == "ssp1buf":
             cur.append(val)
         elif reg == "ssp1con2" and (val & 0x04):  # stop condition
+            if len(cur) == 9 and cur[0] != DAC_ADDR_BYTE:
+                raise SystemExit(f"DAC write to the wrong I2C address byte 0x{cur[0]:02X} "
+                                 f"(the Mutant Brain's MCP4728 answers 0x{DAC_ADDR_BYTE:02X} only)")
             if len(cur) == 9:
                 b = cur[1:]
                 out.append((cyc, [((b[2 * i] & 0x0F) << 8) | b[2 * i + 1] for i in range(4)]))
