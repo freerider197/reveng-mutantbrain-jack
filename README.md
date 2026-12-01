@@ -28,6 +28,11 @@ of the format to write configurations via custom software.
 
 ## toolkit (2026 update)
 
+**MB-ALIGN firmware** (clock and trigs of a step output together, fixed delay):
+[firmware/mb-align/README.md](firmware/mb-align/README.md). Flash
+`firmware/mb-align/release/MB-ALIGN_v2.syx`, then send your patch with a hold
+(`examples/jack_OctaPatchV11_hold34.syx`). Mac setup: [docs/MAC_SETUP.md](docs/MAC_SETUP.md).
+
 The Mutant Brain is a licensed Eurorack adaptation of the open-source
 **CV.OCD** (Sixty Four Pixels, [hotchk155/cvocd.a](https://github.com/hotchk155/cvocd.a)):
 PIC16F1825 @ 16 MHz, MCP4728 DAC. Same SysEx header (`F0 00 7F 15`), same parameter IDs.
@@ -43,7 +48,7 @@ PIC16F1825 @ 16 MHz, MCP4728 DAC. Same SysEx header (`F0 00 7F 15`), same parame
 | `tools/mbsyx.py` | build patches from JSON, decode `.syx`, export live NRPN as `.mid` |
 | `tools/fwsyx.py` | firmware `.syx` ⇄ `.hex`, verify, diff, binary tweaks, paced send |
 | `tools/sim/mbsim.py` | run the firmware in the gpsim simulator, measure MIDI→gate µs |
-| `tools/latency.py` | measure real latency from a stereo recording, get Octatrack micro-timing |
+| `tools/latency.py` | measure real latency from a stereo recording |
 | `tools/get_cvocd.sh` | fetch CV.OCD source + firmware into `vendor/` |
 
 Quick start:

@@ -22,10 +22,32 @@ sys.path.insert(0, str(HERE))
 import mbsim   # noqa: E402
 import mbsyx   # noqa: E402
 from fwtest import edges, cv_at, rises, gate_level   # noqa: E402
-from octa_replay import note_ons, RUN   # noqa: E402
 
 MS = 4000
 DAC = {"A": 3, "B": 0, "C": 2, "D": 1}     # CV letter -> DAC channel
+RUN = {"st": 0}
+
+
+def note_ons(bs):
+    """count note-ons (vel > 0) in a burst, following running status (carried across bursts)"""
+    st, n, i = RUN["st"], 0, 0
+    while i < len(bs):
+        b = bs[i]
+        if b >= 0xF8:
+            i += 1
+            continue
+        if b & 0x80:
+            st = b
+            i += 1
+            continue
+        if st & 0xF0 in (0x80, 0x90) and i + 1 < len(bs):
+            if st & 0xF0 == 0x90 and bs[i + 1]:
+                n += 1
+            i += 2
+        else:
+            i += 1
+    RUN["st"] = st
+    return n
 
 
 def main():

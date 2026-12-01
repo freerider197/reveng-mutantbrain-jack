@@ -1,42 +1,16 @@
+Octatrack -> Mutant Brain replay (MB-ALIGN v2, your patch OctaPatchV11)
 
-v4.20
-  F8 99 2A 64                x 5  clock 1.03  hat 2.25   spread 1.26 ms
-  F8 24 64 26 64 2A 64       x 5  clock 1.02  kick 2.13  snare 3.21  hat 4.28   spread 3.25 ms
-  F8 2A 64                   x 4  clock 1.03  hat 2.05   spread 1.07 ms
-  F8 24 64 2A 64 90 3C 64    x 4  voice 6.19  clock 1.02  kick 2.10  hat 3.19   spread 5.66 ms
-  all gates: 1.01 .. 6.68 ms after the step's first byte (wobble 5.67 ms)
+MIDI captured from your jack-mix-26 OS in the octabam emulator (tests/octa_order.py,
+tracks on your channels: tests/octa_tracks_jack*.json). Your remix sends the same
+MIDI bytes as stock 1.40C (checked byte for byte). The emulator gives byte order;
+cable timing (31250 baud) is added by the simulator.
+Times are ms from the first MIDI byte of each step. * = gate opened before its pitch was final.
 
-MB-ALIGN hold 3.4
-  F8 99 2A 64                x 5  clock 3.43  hat 3.43   spread 0.00 ms
-  F8 24 64 26 64 2A 64       x 5  clock 3.43  kick 3.43  snare 3.43  hat 3.43   spread 0.00 ms
-  F8 2A 64                   x 4  clock 3.43  hat 3.43   spread 0.00 ms
-  F8 24 64 2A 64 90 3C 64    x 4  voice 3.61  clock 3.44  kick 3.44  hat 3.44   spread 0.69 ms
-  all gates: 3.41 .. 4.23 ms after the step's first byte (wobble 0.82 ms)
+regenerate:
+  python3 tests/octa_mypatch.py tests/octa_steps_jack_v11.json examples/jack_OctaPatchV11.syx \
+      tests/octa_run/mb420.hex tests/ref/cvocd50_fixed.hex firmware/mb-align/release/MB-ALIGN_v2.hex --holds 3.4,4.5
 
-MB-ALIGN hold 4.5
-  F8 99 2A 64                x 5  clock 4.53  hat 4.53   spread 0.00 ms
-  F8 24 64 26 64 2A 64       x 5  clock 4.53  kick 4.53  snare 4.53  hat 4.53   spread 0.00 ms
-  F8 2A 64                   x 4  clock 4.53  hat 4.53   spread 0.00 ms
-  F8 24 64 2A 64 90 3C 64    x 4  voice 4.53  clock 4.53  kick 4.53  hat 4.53   spread 0.00 ms
-  all gates: 4.53 .. 4.54 ms after the step's first byte (wobble 0.01 ms)
-
-== jack-mix-26 remix (OCTATRACK_OCTAJACK26.bin, sha256 729ee0ea...6f1898) ==
-Unpacked: ELUP -> tools/build/bin_decode.py (checksum OK) -> ELEK section 3
-via the elektron-firmware-tool aPLib depacker -> 1162338-byte MAIN OS,
-run with tests/octa_order.py. Capture: tests/octa_steps_jackmix26.json.
-
-MIDI OUT vs stock 1.40C: 37/37 note bursts byte-identical, same order
-(F8 first, T1..T4), same running status, clock period 20.67..21.41 ms in both.
-USB MIDI / other modules do not change the DIN MIDI stream.
-
-Replay results (v4.20 / hold 3.4 / hold 4.5): identical to stock, above.
-  hold 4.5: all gates 4.53 .. 4.54 ms, wobble 0.01 ms (v4.20: 5.67 ms).
-
-== YOUR patch (examples/jack_OctaPatchV11.syx), jack-mix-26, tracks T1..T6 on your channels ==
-Separate channels = 3 bytes per note, and note-offs of the previous step come first,
-so a step can be 13-16 bytes (4.2-5.1 ms on the cable).
-
-pattern A: tests/octa_tracks_jack.json -> tests/octa_steps_jack_v11.json
+=================== tests/octa_steps_jack_v11.json
 
 v4.20   (ms after the step's first byte; * = pitch not final at gate open)
   F8 92 40 64 96 2A 64                     x 3  g4/CVC 4.45  g7 5.21  g12 1.05
@@ -49,7 +23,20 @@ v4.20   (ms after the step's first byte; * = pitch not final at gate open)
   F8 96 2A 64                              x 2  g7 2.29  g12 1.03
   F8 2A 00 2A 64                           x 2  g7 3.12  g12 1.03
   F8 2A 00 90 24 64 91 3C 64 96 2A 64      x 2  g1 3.19  g3/CVA 6.11  g5 3.19  g7 7.25  g12 1.03
-  ALL: 1.02 .. 8.16 ms  (wobble 7.14 ms), gates opened before their pitch was final: 0
+  ALL: 1.02 .. 8.16 ms  (wobble 7.14 ms), mean 3.45 ms, on time 22/82 gate hits, gates opened before their pitch was final: 0
+
+MB-ALIGN hold 3.4   (ms after the step's first byte; * = pitch not final at gate open)
+  F8 92 40 64 96 2A 64                     x 3  g4/CVC 3.44  g7 3.44  g12 3.44
+  F8 90 24 64 95 26 64 96 2A 64            x 3  g1 3.43  g5 3.43  g7 3.89  g8 3.43  g12 3.43
+  F8 2A 64                                 x 2  g7 3.44  g12 3.44
+  F8 90 24 64 91 3C 64 96 2A 64            x 2  g1 3.44  g3/CVA 3.76  g5 3.44  g7 4.10  g12 3.44
+  F8 90 24 00 91 3C 00 96 2A 00 91 3C 64   x 2  g3/CVA 4.98  g12 3.43
+  F8 3C 00 92 40 64 96 2A 64               x 2  g4/CVC 3.43  g7 3.66  g12 3.43
+  F8 90 24 64 95 26 64 96 2A 64 97 2E 64   x 2  g1 3.43  g5 3.43  g7 3.91  g8 3.43  g9 4.85  g10 4.85  g11 4.85  g12 3.43
+  F8 96 2A 64                              x 2  g7 3.43  g12 3.43
+  F8 2A 00 2A 64                           x 2  g7 3.43  g12 3.43
+  F8 2A 00 90 24 64 91 3C 64 96 2A 64      x 2  g1 3.43  g3/CVA 3.94  g5 3.43  g7 4.53  g12 3.43
+  ALL: 3.43 .. 4.98 ms  (wobble 1.55 ms), mean 3.67 ms, on time 60/82 gate hits, gates opened before their pitch was final: 0
 
 MB-ALIGN hold 4.5   (ms after the step's first byte; * = pitch not final at gate open)
   F8 92 40 64 96 2A 64                     x 3  g4/CVC 4.54  g7 4.54  g12 4.54
@@ -62,14 +49,14 @@ MB-ALIGN hold 4.5   (ms after the step's first byte; * = pitch not final at gate
   F8 96 2A 64                              x 2  g7 4.53  g12 4.53
   F8 2A 00 2A 64                           x 2  g7 4.53  g12 4.53
   F8 2A 00 90 24 64 91 3C 64 96 2A 64      x 2  g1 4.54  g3/CVA 4.54  g5 4.54  g7 4.54  g12 4.54
-  ALL: 4.53 .. 5.13 ms  (wobble 0.60 ms), gates opened before their pitch was final: 0
+  ALL: 4.53 .. 5.13 ms  (wobble 0.60 ms), mean 4.59 ms, on time 74/82 gate hits, gates opened before their pitch was final: 0
 
 function vs fixed reference (v4.20 + stuck-gate fix)
   [PASS] MB-ALIGN hold off: same gate on/off sequence on all 12 gates (194 edges); same settled CV on 265 steps; stuck at end: none
+  [PASS] MB-ALIGN hold 3.4: same gate on/off sequence on all 12 gates (194 edges); same settled CV on 265 steps; stuck at end: none
   [PASS] MB-ALIGN hold 4.5: same gate on/off sequence on all 12 gates (194 edges); same settled CV on 265 steps; stuck at end: none
-  holds tried, ALL gates: 4.5: 4.53..5.13 (wobble 0.60)  5.0: 5.00..5.28 (0.28)  5.2: 5.21..5.24 (0.03)  5.4: 5.43..5.44 (0.01)
 
-pattern B: tests/octa_tracks_jack_b.json -> tests/octa_steps_jack_v11b.json
+=================== tests/octa_steps_jack_v11b.json
 
 v4.20   (ms after the step's first byte; * = pitch not final at gate open)
   F8 94 43 64 96 2A 64                     x 7  g2/CVD 4.11*  g7 5.25  g12 1.05
@@ -79,7 +66,17 @@ v4.20   (ms after the step's first byte; * = pitch not final at gate open)
   F8 3E 00 94 43 64 96 2A 64               x 2  g2/CVD 5.95  g7 7.08  g12 1.03
   F8 94 43 00 96 2A 00 94 43 64 97 2E 64   x 2  g2/CVD 7.14  g9 8.38  g10 8.38  g11 8.38  g12 1.03
   F8 94 43 00 97 2E 00 90 24 64 93 3E 64 96 2A 64 x 2  g1 5.53  g5 5.53  g6/CVB 8.41  g7 9.55  g12 1.03
-  ALL: 1.02 .. 9.55 ms  (wobble 8.53 ms), gates opened before their pitch was final: 1
+  ALL: 1.02 .. 9.55 ms  (wobble 8.53 ms), mean 4.48 ms, on time 22/91 gate hits, gates opened before their pitch was final: 1
+
+MB-ALIGN hold 3.4   (ms after the step's first byte; * = pitch not final at gate open)
+  F8 94 43 64 96 2A 64                     x 7  g2/CVD 3.43  g7 3.43  g12 3.43
+  F8 90 24 64 93 3E 64 95 26 64 96 2A 64   x 5  g1 3.44  g5 3.44  g6/CVB 3.58  g7 4.74  g8 4.08  g12 3.44
+  F8 90 24 64 93 3E 64 96 2A 64            x 2  g1 3.43  g5 3.43  g6/CVB 3.43  g7 3.94  g12 3.43
+  F8 90 24 00 93 3E 00 96 2A 00 93 3E 64   x 2  g6/CVB 5.00  g12 3.43
+  F8 3E 00 94 43 64 96 2A 64               x 2  g2/CVD 3.44  g7 3.70  g12 3.44
+  F8 94 43 00 96 2A 00 94 43 64 97 2E 64   x 2  g2/CVD 4.23  g9 5.01  g10 5.01  g11 5.01  g12 3.43
+  F8 94 43 00 97 2E 00 90 24 64 93 3E 64 96 2A 64 x 2  g1 4.01  g5 4.01  g6/CVB 5.06  g7 5.69  g12 3.43
+  ALL: 3.43 .. 5.70 ms  (wobble 2.27 ms), mean 3.83 ms, on time 58/91 gate hits, gates opened before their pitch was final: 0
 
 MB-ALIGN hold 4.5   (ms after the step's first byte; * = pitch not final at gate open)
   F8 94 43 64 96 2A 64                     x 7  g2/CVD 4.54  g7 4.54  g12 4.54
@@ -89,33 +86,9 @@ MB-ALIGN hold 4.5   (ms after the step's first byte; * = pitch not final at gate
   F8 3E 00 94 43 64 96 2A 64               x 2  g2/CVD 4.54  g7 4.54  g12 4.54
   F8 94 43 00 96 2A 00 94 43 64 97 2E 64   x 2  g2/CVD 4.53  g9 5.16  g10 5.16  g11 5.16  g12 4.53
   F8 94 43 00 97 2E 00 90 24 64 93 3E 64 96 2A 64 x 2  g1 4.53  g5 4.53  g6/CVB 5.25  g7 5.84  g12 4.53
-  ALL: 4.53 .. 5.85 ms  (wobble 1.32 ms), gates opened before their pitch was final: 0
-
-MB-ALIGN hold 5.2   (ms after the step's first byte; * = pitch not final at gate open)
-  F8 94 43 64 96 2A 64                     x 7  g2/CVD 5.24  g7 5.24  g12 5.24
-  F8 90 24 64 93 3E 64 95 26 64 96 2A 64   x 5  g1 5.24  g5 5.24  g6/CVB 5.24  g7 5.24  g8 5.24  g12 5.24
-  F8 90 24 64 93 3E 64 96 2A 64            x 2  g1 5.23  g5 5.23  g6/CVB 5.23  g7 5.23  g12 5.23
-  F8 90 24 00 93 3E 00 96 2A 00 93 3E 64   x 2  g6/CVB 5.25  g12 5.25
-  F8 3E 00 94 43 64 96 2A 64               x 2  g2/CVD 5.24  g7 5.24  g12 5.24
-  F8 94 43 00 96 2A 00 94 43 64 97 2E 64   x 2  g2/CVD 5.24  g9 5.24  g10 5.24  g11 5.24  g12 5.24
-  F8 94 43 00 97 2E 00 90 24 64 93 3E 64 96 2A 64 x 2  g1 5.24  g5 5.24  g6/CVB 5.24  g7 5.85  g12 5.24
-  ALL: 5.23 .. 5.87 ms  (wobble 0.64 ms), gates opened before their pitch was final: 0
+  ALL: 4.53 .. 5.85 ms  (wobble 1.32 ms), mean 4.65 ms, on time 74/91 gate hits, gates opened before their pitch was final: 0
 
 function vs fixed reference (v4.20 + stuck-gate fix)
   [PASS] MB-ALIGN hold off: same gate on/off sequence on all 12 gates (212 edges); same settled CV on 265 steps; stuck at end: none
+  [PASS] MB-ALIGN hold 3.4: same gate on/off sequence on all 12 gates (212 edges); same settled CV on 265 steps; stuck at end: none
   [PASS] MB-ALIGN hold 4.5: same gate on/off sequence on all 12 gates (212 edges); same settled CV on 265 steps; stuck at end: none
-  [PASS] MB-ALIGN hold 5.2: same gate on/off sequence on all 12 gates (212 edges); same settled CV on 265 steps; stuck at end: none
-
-Chosen: hold 5.2 -> examples/jack_OctaPatchV11_hold52.syx
-
-== your patch, lower holds (both patterns, 173 gate hits) ==
-            mean delay    worst wobble   gates exactly together
-  v4.20     3.45-4.48 ms  8.53 ms         44/173 (25%)
-  hold 3.0  3.38-3.57 ms  2.66 ms        109/173 (63%)
-  hold 3.4  3.67-3.83 ms  2.27 ms        118/173 (68%)
-  hold 4.0  4.14-4.23 ms  1.66 ms        142/173 (82%)
-  hold 4.5  4.59-4.65 ms  1.32 ms        148/173 (86%)
-All holds: same gates and settled CVs as the fixed reference (PASS).
-Below hold 3.0, gate 2 ("any note on ch5", not linked to CV D in the patch)
-can open ~0.4 ms before CV D, as in v4.20. Linking it (gate 2 = input4 note1)
-would avoid that.
