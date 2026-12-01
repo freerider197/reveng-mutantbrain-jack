@@ -2,3 +2,4 @@
 vendor/
 __pycache__/
 tests/octa_run/
+tools/sim/macos/

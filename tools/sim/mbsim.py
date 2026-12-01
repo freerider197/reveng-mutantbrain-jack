@@ -191,13 +191,37 @@ def dac_frames(log):
     return out
 
 
+MAC_MODULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "macos", "libgpsim_modules.dylib.0")
+
+
+def mac_modules():
+    """Homebrew's gpsim is built --disable-shared, so `module library libgpsim_modules`
+    (the I2C pull-ups) cannot load. Build the module library once from Homebrew's own
+    static libgpsim_modules.a; gpsim finds it in the working directory."""
+    if not os.path.exists(MAC_MODULES):
+        os.makedirs(os.path.dirname(MAC_MODULES), exist_ok=True)
+        pre = subprocess.run(["brew", "--prefix"], capture_output=True, text=True).stdout.strip() or "/opt/homebrew"
+        glib = subprocess.run(["pkg-config", "--libs", "glib-2.0"], capture_output=True, text=True).stdout.split()
+        subprocess.run(["clang++", "-dynamiclib", "-o", MAC_MODULES, "-Wl,-all_load",
+                        os.path.join(pre, "lib", "libgpsim_modules.a"), "-undefined", "dynamic_lookup",
+                        "-L" + os.path.join(pre, "lib"), "-lpopt"] + glib, check=True, capture_output=True)
+    return MAC_MODULES
+
+
+def prep(work, hexfile):
+    """put the firmware (and on macOS the gpsim module library) into the gpsim work dir"""
+    shutil.copy(hexfile, os.path.join(work, "fw.hex"))
+    if sys.platform == "darwin":
+        shutil.copy(mac_modules(), os.path.join(work, "libgpsim_modules.dylib.0"))
+
+
 def simulate(hexfile, events, end_cycle, keep=None):
     """Run gpsim with timed MIDI events [(label, cycle, bytes)] -> (gate loads, dac frames)."""
     work = keep or tempfile.mkdtemp(prefix="mbsim_")
     os.makedirs(work, exist_ok=True)
     script, _ = build_script(events, end_cycle, "sim.log")
     open(os.path.join(work, "sim.stc"), "w").write(script)
-    shutil.copy(hexfile, os.path.join(work, "fw.hex"))
+    prep(work, hexfile)
     subprocess.run(["gpsim", "-i", "-p", "p16f1825", "-c", "sim.stc", "fw.hex"], cwd=work,
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=3600)
     log = list(parse_log(os.path.join(work, "sim.log")))
@@ -235,7 +259,7 @@ def gate_updates(log):
 
 def run(hexfile, jitter_n, seed, keep, patch=None, note=0x24, chan=1):
     if not shutil.which("gpsim"):
-        sys.exit("gpsim not found (apt install gpsim)")
+        sys.exit("gpsim not found (Linux: apt install gpsim, macOS: brew install gpsim)")
     work = keep or tempfile.mkdtemp(prefix="mbsim_")
     os.makedirs(work, exist_ok=True)
     events, end = scenario(jitter_n, seed, patch, note, chan)
@@ -243,7 +267,7 @@ def run(hexfile, jitter_n, seed, keep, patch=None, note=0x24, chan=1):
     script, meta = build_script(events, end, logname)
     with open(os.path.join(work, "sim.stc"), "w") as f:
         f.write(script)
-    shutil.copy(hexfile, os.path.join(work, "fw.hex"))
+    prep(work, hexfile)
     r = subprocess.run(["gpsim", "-i", "-p", "p16f1825", "-c", "sim.stc", "fw.hex"],
                        cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                        timeout=1800)
@@ -342,7 +366,7 @@ def run_step(hexfile, patch, groups, repeats, seed, keep):
     os.makedirs(work, exist_ok=True)
     script, _ = build_script(ev, end, "sim.log")
     open(os.path.join(work, "sim.stc"), "w").write(script)
-    shutil.copy(hexfile, os.path.join(work, "fw.hex"))
+    prep(work, hexfile)
     subprocess.run(["gpsim", "-i", "-p", "p16f1825", "-c", "sim.stc", "fw.hex"], cwd=work,
                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800)
     loads, _ = gate_updates(parse_log(os.path.join(work, "sim.log")))
