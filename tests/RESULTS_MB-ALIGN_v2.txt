@@ -159,3 +159,27 @@ T9 stuck-gate bug of v4.20 (note-off while its CV is still being written)
   [PASS] T9 new firmware: no stuck gates: 0 stuck (v4.20: 60)
 
 93/93 checks passed
+
+== tests/hw_audit.py mb420.hex MB-ALIGN_v2.hex (decoded from the .syx) examples/jack_OctaPatchV11_hold34.syx
+register     values written (deduplicated), original | new
+  ansela     same                               00 | 00
+  anselc     same                               00 | 00
+  baudcon    same                               40 48 | 40 48
+  ccp1con    differs (expected: MB-ALIGN timer) - | 0A
+  intcon     differs (expected: MB-ALIGN timer) 81 C1 C3 | 81 C1 C3 63 E3 63 E3 63 E3 63 E3 63
+  latc       same                               04 00 04 00 04 00 | 04 00 04 00 04 00
+  option_reg same                               DF D7 D3 | DF D7 D3
+  osccon     same                               7A | 7A
+  pie1       differs (expected: MB-ALIGN timer) 00 20 28 20 28 20 28 20 28 20 28 20 | 00 20 28 20 28 20 28 20 24 20 24 2C
+  rcsta      same                               80 A0 B0 | 80 A0 B0
+  spbrgh     same                               00 | 00
+  spbrgl     same                               1F | 1F
+  ssp1add    same                               13 | 13
+  ssp1stat   same init value                    80 | 80
+  t1con      differs (expected: MB-ALIGN timer) - | 31
+  trisa      same                               08 | 08
+  trisc      same init value                    3B | 3B
+  txsta      same                               02 | 02
+I2C frames: original 9, new 9
+gate words (shift register): original 16, new 16, same
+RESULT: PASS (same pins, registers and DAC traffic)
