@@ -11,7 +11,11 @@ marked `MB-ALIGN`:
 | **Bug fix: stuck gates** | v4.20 left a voice gate stuck on when the note-off came while its CV was still being written (60 of 60 times in test T9). Now fixed, as in later CV.OCD. |
 | Tighter trigger lengths | A 10 ms trigger is 9.8–12.9 ms (v4.20: 9.4–15.3 ms under load). |
 
-Hold off behaves like v4.20 (plus the bug fix).
+Hold off behaves like v4.20 (each output fires as soon as it can), only
+faster, plus the bug fix. On your Octatrack replay, hold off: 0.6–5.6 ms,
+mean 2.3–2.6 ms (v4.20: 1.0–9.6 ms, mean 3.5–4.5 ms). To turn the hold off,
+send `examples/jack_OctaPatchV11_hold0.syx`. Your plain patch does not reset
+a hold that is already stored.
 
 ## Measured in the simulator (`tests/RESULTS_MB-ALIGN_v2.txt`)
 

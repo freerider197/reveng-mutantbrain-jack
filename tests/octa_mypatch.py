@@ -90,7 +90,7 @@ def main():
     for name, fw, hold in runs:
         res[name] = run(fw, hold)
 
-    for name in ["v4.20"] + [f"MB-ALIGN hold {h}" for h in holds]:
+    for name in ["v4.20", "MB-ALIGN hold off"] + [f"MB-ALIGN hold {h}" for h in holds]:
         loads, dac = res[name]
         print(f"\n{name}   (ms after the step's first byte; * = pitch not final at gate open)")
         kinds, offs, late_cv = {}, [], 0
