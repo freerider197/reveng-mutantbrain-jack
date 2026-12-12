@@ -17,7 +17,8 @@ The owner is not a developer: short, plain answers; say what was verified and wh
 
 **Start**
 - One task = one issue = one session = one branch = one small PR. A new task is a new session (or `/clear`).
-- Restate the goal and "done when" in 2–3 lines. Read what the project already wrote down for this task (the issue, the map or brief, open items) before searching the code.
+- No issue yet: create it first, with the goal and "done when" in 2–3 lines. Branch `claude/<issue#>-<short-topic>` from the project's base branch, made before the first commit even if the session started on another branch name.
+- Read what the project already wrote down for this task (the issue, the map or brief, open items) before searching the code.
 - Bigger job (a new feature, a refactor, many files): a short summary of what you understood plus a rough token estimate, then wait for the owner's go. A small fix: just do it.
 - A question gets an answer, not a build. A request that can be read two ways: ask which.
 - Only what was asked: no extra features, files, tests or doc rewrites. List ideas at the end.
@@ -34,8 +35,11 @@ The owner is not a developer: short, plain answers; say what was verified and wh
 **Finish**
 - Before "done": run the tests, report the count, and say what was not tested (e.g. "not tested on hardware").
 - Commits: one change each, subject at most 72 characters, imperative. Don't push to the default branch and don't merge unless the owner says so: open the PR ("Closes #N") and give the owner the link.
-- One dated entry at the top of `CHANGELOG.md`.
+- One dated entry at the top of `CHANGELOG.md`, if the project keeps one.
 - The owner corrects something every agent should know: propose one line for this project's `AGENTS.md`. If it belongs in every project, say "core rule" so it goes into all of them.
+
+Where this project differs: issues are off (public fork), so the PR carries the goal and "done when", and
+branches are `claude/<short-topic>`. There is no `CHANGELOG.md`.
 
 ## Commands
 
