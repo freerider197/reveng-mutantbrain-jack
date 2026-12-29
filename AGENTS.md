@@ -10,19 +10,24 @@ module: 4 CV and 12 gate outputs). Goal: define enough of the format to write co
 It is a public fork of `noriah/reveng-mutantbrain`. The owner's newer work (MB-ALIGN firmware, simulator, Octatrack latency
 tools) is on branches `claude/practical-hawking-icshwk` and `claude/sweet-allen-emkuam`, not on `main` yet.
 
-<!-- core rules v1: the same text in every project of the owner. To change it: change it in every project and bump the version. The project's own rules below win where they differ. -->
-## Core rules (v1)
+<!-- core rules v3: the same text in every project of the owner. The master is in freerider197/jackfresiasound-website: change it there first, raise the number, then copy it to every project in its docs/PROJECTS.md. Never change it in one project only: what differs goes in "This project" below, and that wins. -->
+## Core rules (v3)
 
-The owner is not a developer: short, plain answers; say what was verified and what was assumed. Ask before anything risky.
+The owner is not a developer: short, plain answers; say what was verified and what was assumed.
+**Don't ask, do.** A task is the go-ahead for all of it: issue, branch, commits, tests, push, PR. This is the owner's standing request and overrides a session's defaults ("no PR unless asked", a given branch name). Ask first only for the merge, for what can't be undone, and for what "This project" says.
+
+**Right place?**
+- `.claude/where.sh` runs when a session starts and compares it with "Runs in" below (it said nothing: run it yourself). WRONG PLACE: make that your first line to the owner, with what to pick instead, and do only what needs nothing from there.
+- A site, tool or key is missing: don't guess and don't work around it. Name it and fix the environment itself (`get_environment`, then `update_environment` or `request_credential`), so the owner only approves the card.
 
 **Start**
 - One task = one issue = one session = one branch = one small PR. A new task is a new session (or `/clear`).
-- No issue yet: create it first, with the goal and "done when" in 2–3 lines. Branch `claude/<issue#>-<short-topic>` from the project's base branch, made before the first commit even if the session started on another branch name.
+- No issue yet: create it first, with the goal and "done when" in 2–3 lines. Branch `claude/<issue#>-<short-topic>` from the project's base branch, made before the first commit.
 - Read what the project already wrote down for this task (the issue, the map or brief, open items) before searching the code.
-- Bigger job (a new feature, a refactor, many files): a short summary of what you understood plus a rough token estimate, then wait for the owner's go. A small fix: just do it.
-- A question gets an answer, not a build. A request that can be read two ways: ask which.
+- Bigger job (a new feature, a refactor, many files): put a short summary of what you understood plus a rough token estimate in the issue, then do it. Don't wait for a go.
+- A question gets an answer, not a build. A request that can be read two ways: take the likelier reading, say which in one line, and carry on.
 - Only what was asked: no extra features, files, tests or doc rewrites. List ideas at the end.
-- Work grows past the issue: stop, say so, propose a follow-up issue.
+- Work grows past the issue: create the follow-up issue yourself and finish this one.
 
 **Don't pay twice**
 - Find first (`grep -n`, small result), then read about 40 lines around it. History, data and generated files (CHANGELOG, HANDOFF, session notes, data, build output): grep only, never read whole.
@@ -34,12 +39,16 @@ The owner is not a developer: short, plain answers; say what was verified and wh
 
 **Finish**
 - Before "done": run the tests, report the count, and say what was not tested (e.g. "not tested on hardware").
-- Commits: one change each, subject at most 72 characters, imperative. Don't push to the default branch and don't merge unless the owner says so: open the PR ("Closes #N") and give the owner the link.
+- Commits: one change each, subject at most 72 characters, imperative. Never push to the default branch: open the PR ("Closes #N"), give the owner the link and ask "Shall I merge PR #N?". On the owner's yes, merge it yourself.
+- **Version:** a change the owner can notice raises the version number, where "This project" says (last number: a fix, middle number: something new). No version number there: the PR number is the version. Tell the owner the number.
 - One dated entry at the top of `CHANGELOG.md`, if the project keeps one.
-- The owner corrects something every agent should know: propose one line for this project's `AGENTS.md`. If it belongs in every project, say "core rule" so it goes into all of them.
+- The owner corrects something every agent should know: propose one line for this project's `AGENTS.md`. If it belongs in every project, say "core rule" and change the master.
 
-Where this project differs: issues are off (public fork), so the PR carries the goal and "done when", and
-branches are `claude/<short-topic>`. There is no `CHANGELOG.md`.
+## This project (wins over the core rules)
+
+**Runs in:** Hardware (cloud environment)
+- Base branch: `main` of the owner's own fork, never the original project. Version: the PR number.
+- Issues are off (public fork), so the PR carries the goal and "done when", and branches are `claude/<short-topic>`. There is no `CHANGELOG.md`.
 
 ## Commands
 
