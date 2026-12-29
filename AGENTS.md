@@ -46,7 +46,7 @@ The owner is not a developer: short, plain answers; say what was verified and wh
 
 ## This project (wins over the core rules)
 
-**Runs in:** Hardware (cloud environment)
+**Runs in:** Mac (the project's folder there, no cloud environment)
 - Base branch: `main` of the owner's own fork, never the original project. Version: the PR number.
 - Issues are off (public fork), so the PR carries the goal and "done when", and branches are `claude/<short-topic>`. There is no `CHANGELOG.md`.
 
